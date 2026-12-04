@@ -18,7 +18,9 @@ class BookingSerializer(serializers.ModelSerializer):
     escrow = serializers.SerializerMethodField()
     accepted_parcel_types = serializers.SerializerMethodField()
     delivery_otp = serializers.SerializerMethodField()
+    delivery_qr_code = serializers.SerializerMethodField()
     verification_images = serializers.SerializerMethodField()
+    trip_details = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -26,12 +28,27 @@ class BookingSerializer(serializers.ModelSerializer):
             'id', 'sender_name', 'traveler_name', 'trip', 'sender_trip',
             'package_name', 'package_category', 'package_image',
             'receiver_name', 'receiver_address', 'receiver_phone', 'delivery_date',
-            'weight', 'reward', 'trip_price_per_kg', 'status', 'payment_status', 'escrow_status', 'delivery_otp',
+            'weight', 'reward', 'trip_price_per_kg', 'status', 'payment_status', 'escrow_status', 'delivery_otp', 'delivery_qr_code',
             'created_at', 'updated_at',
             'package', 'route', 'sender', 'traveler', 'receiver',
             'createdAt', 'paymentStatus', 'escrow', 'accepted_parcel_types',
-            'verification_images'
+            'verification_images', 'trip_details'
         )
+
+    def get_trip_details(self, obj) -> dict:
+        if not obj.trip:
+            return None
+        return {
+            'id': obj.trip.id,
+            'flight_number': obj.trip.flight_number,
+            'airline': obj.trip.airline,
+            'departure_date': str(obj.trip.departure_date) if obj.trip.departure_date else '',
+            'departure_time': obj.trip.departure_time,
+            'from_location': obj.trip.from_location,
+            'to_location': obj.trip.to_location,
+            'available_weight': str(obj.trip.available_weight),
+            'price_per_kg': str(obj.trip.price_per_kg),
+        }
 
     def get_verification_images(self, obj) -> list:
         try:
@@ -100,6 +117,34 @@ class BookingSerializer(serializers.ModelSerializer):
         except Exception:
             return '123456'
 
+    def get_delivery_qr_code(self, obj) -> str:
+        """
+        Generates actual Base64 Data-URI PNG QR Code from backend.
+        Encodes FLYORA-DELIVERY:<bookingId>:<otp> for instant verification upon camera scanning.
+        """
+        try:
+            import qrcode, io, base64
+            otp = self.get_delivery_otp(obj)
+            booking_id = obj.id if getattr(obj, 'id', None) else 1
+            payload = f"FLYORA-DELIVERY:{booking_id}:{otp}"
+
+            qr = qrcode.QRCode(
+                version=1,
+                error_correction=qrcode.constants.ERROR_CORRECT_M,
+                box_size=8,
+                border=2,
+            )
+            qr.add_data(payload)
+            qr.make(fit=True)
+            img = qr.make_image(fill_color="black", back_color="white")
+            
+            buffer = io.BytesIO()
+            img.save(buffer, format='PNG')
+            b64 = base64.b64encode(buffer.getvalue()).decode('utf-8')
+            return f"data:image/png;base64,{b64}"
+        except Exception as e:
+            return ""
+
     def get_accepted_parcel_types(self, obj) -> list:
         if obj.trip and hasattr(obj.trip, 'accepted_parcel_types') and obj.trip.accepted_parcel_types:
             types = obj.trip.accepted_parcel_types
@@ -163,11 +208,25 @@ class BookingSerializer(serializers.ModelSerializer):
     def get_traveler(self, obj) -> dict:
         if not obj.traveler:
             return {'id': '', 'name': 'Not Assigned Yet', 'email': '', 'city': 'Traveler'}
+        from profiles.models import Profile
+        traveler_profile = Profile.objects.filter(user=obj.traveler).first()
+        kyc_status = traveler_profile.kyc_status if traveler_profile else 'NOT_SUBMITTED'
+        
+        trip_obj = obj.trip
         return {
             'id': str(obj.traveler.id),
             'name': f"{obj.traveler.first_name} {obj.traveler.last_name}".strip() or (obj.traveler.email.split('@')[0] if obj.traveler.email else 'Traveler'),
             'email': obj.traveler.email or '',
-            'city': 'Traveler'
+            'phone': getattr(obj.traveler, 'phone_number', '') or '',
+            'flightNo': trip_obj.flight_number if trip_obj else 'FL-782',
+            'airline': trip_obj.airline if trip_obj else 'Commercial Airline',
+            'departureDate': str(trip_obj.departure_date) if (trip_obj and trip_obj.departure_date) else '',
+            'departureTime': trip_obj.departure_time if trip_obj else '12:00:00',
+            'kyc_status': kyc_status,
+            'is_kyc_verified': kyc_status == 'APPROVED',
+            'rating': float(getattr(obj.traveler, 'rating', 4.9) or 4.9),
+            'avatar': getattr(traveler_profile, 'avatar_url', None) if traveler_profile else None,
+            'city': (getattr(traveler_profile, 'city', None) or (trip_obj.from_location if trip_obj else 'Traveler'))
         }
 
     def get_createdAt(self, obj) -> str:

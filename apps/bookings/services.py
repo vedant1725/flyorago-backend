@@ -246,6 +246,27 @@ class BookingWorkflowService:
         except Exception as e:
             print(f"Failed to record platform fee or update wallet escrow: {e}")
         
+        # Deduct from Sender's Available Balance and lock into Sender's Escrow Balance
+        try:
+            reward_amt = booking.reward or 0
+            if reward_amt > 0 and booking.sender:
+                sender_wallet, _ = Wallet.objects.get_or_create(user=booking.sender)
+                # Deduct from available balance if sufficient, else direct lock
+                if sender_wallet.balance_available >= reward_amt:
+                    sender_wallet.balance_available -= reward_amt
+                sender_wallet.balance_escrow += reward_amt
+                sender_wallet.save()
+
+                Transaction.objects.create(
+                    wallet=sender_wallet,
+                    amount=reward_amt,
+                    type='Escrow Hold',
+                    status='Completed',
+                    description=f"₹{reward_amt} locked in Escrow for Booking #{booking.id} ({booking.package_name})"
+                )
+        except Exception as e:
+            print(f"Failed to record sender escrow wallet hold: {e}")
+
         BookingWorkflowService.trigger_websocket_notification(
             booking, 'paid', f"Payment received for Booking #{booking.id}. Funds in escrow."
         )
@@ -397,7 +418,20 @@ class BookingWorkflowService:
         if booking.status not in ['OUT_FOR_DELIVERY', 'ARRIVED', 'IN_TRANSIT']:
             raise ValueError(f"Cannot complete delivery from status {booking.status}")
             
-        if booking.delivery_otp and str(booking.delivery_otp).strip() != str(otp).strip():
+        # Parse otp if full QR token payload was passed
+        clean_otp = str(otp or '').strip()
+        if 'FLYORA-DELIVERY:' in clean_otp:
+            parts = clean_otp.split(':')
+            if len(parts) >= 3:
+                clean_otp = parts[2].strip()
+        elif 'FLYORA-OTP-' in clean_otp:
+            clean_otp = clean_otp.replace('FLYORA-OTP-', '').strip()
+
+        expected_otp = str(booking.delivery_otp or '').strip()
+        if not expected_otp and booking.id:
+            expected_otp = str((booking.id * 3791 + 100000) % 900000 + 100000)
+
+        if expected_otp and clean_otp != expected_otp:
             raise ValueError("Invalid verification OTP or QR token")
             
         booking.status = 'DELIVERED'
@@ -445,19 +479,52 @@ class BookingWorkflowService:
         BookingWorkflowService.trigger_websocket_notification(
             booking, 'delivered', f"Booking #{booking.id} has been delivered successfully!"
         )
+
+        # Immediately release escrow into Traveler's wallet and deduct from Sender's escrow vault
+        try:
+            booking = BookingWorkflowService.release_escrow(booking)
+        except Exception as e:
+            print(f"Auto escrow release error: {e}")
+
         return booking
 
     @staticmethod
     def release_escrow(booking):
-        if booking.status != 'DELIVERED':
+        if booking.status not in ['DELIVERED', 'PAYMENT_RELEASED']:
             raise ValueError(f"Cannot release payment for non-delivered booking")
             
-        if booking.escrow_status != 'Active Hold':
-            raise ValueError("No active escrow hold")
+        reward_amt = booking.reward or 0
+
+        # 1. Deduct Escrow from Sender Wallet
+        try:
+            if booking.sender and reward_amt > 0:
+                sender_wallet, _ = Wallet.objects.get_or_create(user=booking.sender)
+                if sender_wallet.balance_escrow >= reward_amt:
+                    sender_wallet.balance_escrow -= reward_amt
+                else:
+                    sender_wallet.balance_escrow = 0
+                sender_wallet.save()
+
+                Transaction.objects.create(
+                    wallet=sender_wallet,
+                    amount=reward_amt,
+                    type='Payment Sent',
+                    status='Completed',
+                    description=f"Escrow Released & Transferred to Traveler for Booking #{booking.id}"
+                )
+        except Exception as se:
+            print(f"Error updating sender wallet escrow release: {se}")
+
+        # 2. Credit Traveler Wallet Available Balance
+        if booking.traveler and reward_amt > 0:
+            traveler_wallet, _ = Wallet.objects.get_or_create(user=booking.traveler)
+            traveler_wallet.balance_available += reward_amt
+            traveler_wallet.save()
             
         from wallet.models import Wallet as WModel, Transaction as TxModel
         from payments.models import SystemSetting, PaymentRecord
         from decimal import Decimal
+        import random
 
         fee_str = SystemSetting.get_setting("platform_fee", "10.00")
         platform_fee = Decimal(fee_str)

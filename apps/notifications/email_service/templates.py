@@ -1,36 +1,50 @@
 """
-FlyoraGo Ultra-Premium Google & Meta-Grade Transactional Email Templates
-Features modern CSS keyframe animations (pulse, shimmer, glow), Google/Meta slate & teal card aesthetics,
-bulletproof HTML table structure for 100% email client compatibility, and zero-overlap responsive layout.
+FlyoraGo Transactional Email Templates
+Clean, executive, light-surface HTML table layout inspired by Stripe, Wise, and Linear
+for universal compatibility across Gmail, Apple Mail, Outlook, and mobile clients.
 """
 
 from django.conf import settings
 from .sanitizer import sanitize_context, sanitize_value
 
-def get_master_layout(title: str, badge_text: str, badge_type: str, body_html: str, ref_id: str = "FG-SEC-2026-X9", hero_title: str = "Account Status Notice") -> str:
-    site_url = getattr(settings, 'SITE_URL', 'https://flyorago.me')
 
-    # Badge Configuration (Meta/Google Color Palettes)
+def get_master_layout(
+    title: str,
+    badge_text: str,
+    badge_type: str,
+    body_html: str,
+    ref_id: str = "",
+    hero_title: str = "Account Notice",
+    subtitle: str = "",
+) -> str:
+    site_url = getattr(settings, "SITE_URL", "https://flyorago.me")
+    support_email = getattr(settings, "EMAIL_REPLY_TO", "support@flyorago.me")
+
     badge_configs = {
-        'danger':  {'bg': '#ffe4e6', 'border': '#f43f5e', 'text': '#e11d48', 'dot': '#f43f5e', 'label': 'RESTRICTED'},
-        'success': {'bg': '#dcfce7', 'border': '#22c55e', 'text': '#15803d', 'dot': '#22c55e', 'label': 'ACTIVE'},
-        'info':    {'bg': '#e0f2fe', 'border': '#38bdf8', 'text': '#0369a1', 'dot': '#0ea5e9', 'label': 'NOTICE'},
-        'warning': {'bg': '#fef3c7', 'border': '#f59e0b', 'text': '#b45309', 'dot': '#f59e0b', 'label': 'SECURITY'},
-        'neutral': {'bg': '#f1f5f9', 'border': '#94a3b8', 'text': '#475569', 'dot': '#64748b', 'label': 'NOTICE'},
+        "danger":  {"bg": "#FEF2F2", "border": "#FECACA", "text": "#B91C1C"},
+        "success": {"bg": "#ECFDF5", "border": "#A7F3D0", "text": "#047857"},
+        "info":    {"bg": "#F0FDFA", "border": "#CCFBF1", "text": "#0F766E"},
+        "warning": {"bg": "#FFFBEB", "border": "#FDE68A", "text": "#B45309"},
+        "neutral": {"bg": "#F1F5F9", "border": "#CBD5E1", "text": "#475569"},
     }
-    cfg = badge_configs.get(badge_type, badge_configs['neutral'])
-    actual_badge_text = badge_text or cfg['label']
+    cfg = badge_configs.get(badge_type, badge_configs["info"])
+    actual_badge = (badge_text or "").strip()
 
-    badge_html = f"""
-    <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="display: inline-block;">
-        <tr>
-            <td style="background-color: {cfg['bg']}; border: 1px solid {cfg['border']}; border-radius: 20px; padding: 6px 14px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; font-size: 12px; font-weight: 800; color: {cfg['text']}; letter-spacing: 0.5px;">
-                <span class="pulse-dot" style="display: inline-block; width: 8px; height: 8px; background-color: {cfg['dot']}; border-radius: 50%; margin-right: 6px; vertical-align: middle;"></span>
-                <span style="vertical-align: middle;">{actual_badge_text}</span>
-            </td>
-        </tr>
-    </table>
-    """
+    badge_html = ""
+    if actual_badge:
+        badge_html = f"""
+        <span style="display: inline-block; background-color: {cfg['bg']}; border: 1px solid {cfg['border']}; border-radius: 999px; padding: 4px 11px; font-size: 11px; font-weight: 700; color: {cfg['text']}; letter-spacing: 0.4px; text-transform: uppercase;">
+            {actual_badge}
+        </span>
+        """
+
+    subtitle_html = ""
+    if subtitle:
+        subtitle_html = f"""
+        <div style="margin-top: 6px; font-size: 14px; color: #526B78; line-height: 1.5; font-weight: 400;">
+            {subtitle}
+        </div>
+        """
 
     html = f"""<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en">
@@ -38,116 +52,81 @@ def get_master_layout(title: str, badge_text: str, badge_type: str, body_html: s
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{title}</title>
-    <style type="text/css">
-        @keyframes pulseDot {{
-            0% {{ transform: scale(0.95); opacity: 0.8; }}
-            50% {{ transform: scale(1.2); opacity: 1; box-shadow: 0 0 8px rgba(13, 148, 136, 0.6); }}
-            100% {{ transform: scale(0.95); opacity: 0.8; }}
-        }}
-        .pulse-dot {{
-            animation: pulseDot 2s infinite ease-in-out;
-        }}
-        .btn-action:hover {{
-            background: linear-gradient(135deg, #0f766e 0%, #047857 100%) !important;
-            box-shadow: 0 6px 20px rgba(13, 148, 136, 0.4) !important;
-        }}
-    </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
+<body style="margin: 0; padding: 0; background-color: #F2F6F5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #0F172A; -webkit-font-smoothing: antialiased;">
 
-    <!-- Outer Wrapper -->
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #0f172a; padding: 40px 12px;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #F2F6F5; padding: 36px 14px;">
         <tr>
             <td align="center">
 
-                <!-- Google / Meta Style White Container -->
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 600px; background-color: #ffffff; border-radius: 24px; overflow: hidden; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3), 0 1px 3px rgba(0, 0, 0, 0.1);">
-                    
-                    <!-- Top Branding Header -->
+                <!-- Main Card -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width: 560px; background-color: #FFFFFF; border: 1px solid #E2ECEA; border-radius: 18px; overflow: hidden; box-shadow: 0 4px 20px rgba(6, 39, 56, 0.06);">
+
+                    <!-- Subtle Top Teal Accent Bar -->
                     <tr>
-                        <td style="padding: 28px 32px; background: #ffffff; border-bottom: 1px solid #f1f5f9;">
+                        <td style="height: 4px; background: linear-gradient(90deg, #0CAEA0 0%, #089A8D 60%, #066B65 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+                    </tr>
+
+                    <!-- Clean Brand Header -->
+                    <tr>
+                        <td style="padding: 24px 32px 18px 32px; border-bottom: 1px solid #EEF4F3;">
                             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                                 <tr>
                                     <td valign="middle">
                                         <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                                             <tr>
-                                                <td style="width: 42px; height: 42px; background: linear-gradient(135deg, #0d9488 0%, #0284c7 100%); border-radius: 12px; text-align: center; vertical-align: middle; color: #ffffff; font-size: 22px; font-weight: 900; box-shadow: 0 4px 12px rgba(13, 148, 136, 0.3);">
-                                                    ✈
+                                                <td style="width: 34px; height: 34px; background-color: #089A8D; border-radius: 9px; text-align: center; vertical-align: middle; color: #FFFFFF; font-size: 16px; font-weight: 800; line-height: 34px;">
+                                                    &#9992;
                                                 </td>
-                                                <td style="padding-left: 12px;">
-                                                    <div style="font-size: 24px; font-weight: 900; color: #0f172a; letter-spacing: -0.8px; line-height: 1;">
-                                                        Flyora<span style="color: #0d9488;">Go</span>
-                                                    </div>
-                                                    <div style="font-size: 11px; font-weight: 700; color: #64748b; letter-spacing: 0.5px; text-transform: uppercase; margin-top: 3px;">
-                                                        Global Transport & Logistics
-                                                    </div>
+                                                <td style="padding-left: 10px; vertical-align: middle;">
+                                                    <span style="font-size: 20px; font-weight: 800; color: #062738; letter-spacing: -0.5px;">flyora<span style="color: #089A8D;">go</span></span>
                                                 </td>
                                             </tr>
                                         </table>
                                     </td>
                                     <td align="right" valign="middle">
-                                        <table role="presentation" cellspacing="0" cellpadding="0" border="0">
-                                            <tr>
-                                                <td style="background-color: #f0fdfa; border: 1px solid #ccfbf1; border-radius: 20px; padding: 6px 14px; font-size: 12px; font-weight: 700; color: #0d9488;">
-                                                    Verified System Notice ✔
-                                                </td>
-                                            </tr>
-                                        </table>
+                                        {badge_html}
                                     </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
 
-                    <!-- Dark Luxury Hero Section (Google / Meta Dark Banner) -->
+                    <!-- Clean Title Block -->
                     <tr>
-                        <td style="padding: 0 32px 10px 32px; background-color: #ffffff;">
-                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top: 24px; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-radius: 18px; padding: 28px 28px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.1);">
-                                <tr>
-                                    <td>
-                                        <div style="font-size: 26px; font-weight: 800; color: #ffffff; margin-bottom: 14px; letter-spacing: -0.5px; line-height: 1.2;">
-                                            {hero_title}
-                                        </div>
-                                        <div style="margin-bottom: 12px;">
-                                            {badge_html}
-                                        </div>
-                                        <div style="font-size: 12px; font-weight: 700; color: #94a3b8; letter-spacing: 0.5px; margin-top: 8px;">
-                                            SYSTEM REF: <span style="color: #38bdf8;">{ref_id}</span>
-                                        </div>
-                                    </td>
-                                </tr>
-                            </table>
+                        <td style="padding: 26px 32px 6px 32px;">
+                            <h1 style="margin: 0; font-size: 22px; font-weight: 800; color: #062738; letter-spacing: -0.4px; line-height: 1.25;">
+                                {hero_title}
+                            </h1>
+                            {subtitle_html}
                         </td>
                     </tr>
 
-                    <!-- Main Body Area -->
+                    <!-- Main Body Content -->
                     <tr>
-                        <td style="padding: 24px 32px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;">
+                        <td style="padding: 16px 32px 26px 32px;">
                             {body_html}
                         </td>
                     </tr>
 
-                    <!-- Google / Meta Multi-Column Footer -->
+                    <!-- Clean Minimal Footer -->
                     <tr>
-                        <td style="padding: 0 32px 36px 32px; background-color: #ffffff;">
-                            <div style="border-top: 1px solid #e2e8f0; padding-top: 24px;">
-                                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-                                    <tr>
-                                        <td valign="top" style="font-size: 13px; color: #64748b; line-height: 1.6;">
-                                            <strong style="color: #0f172a;">FlyoraGo Marketplace</strong><br />
-                                            Official account & transaction notification service.
-                                        </td>
-                                        <td align="right" valign="top" style="font-size: 13px; color: #64748b; line-height: 1.6;">
-                                            <a href="{site_url}" style="color: #0d9488; text-decoration: none; font-weight: 700;">flyorago.me</a><br />
-                                            <a href="{site_url}/privacy" style="color: #64748b; text-decoration: underline;">Privacy</a> &bull; 
-                                            <a href="{site_url}/terms" style="color: #64748b; text-decoration: underline;">Terms</a>
-                                        </td>
-                                    </tr>
-                                </table>
-                                <div style="margin-top: 18px; font-size: 11px; color: #94a3b8; text-align: center;">
-                                    © 2026 FlyoraGo Technologies Inc. All rights reserved. Do not reply directly to this automated notification.
-                                </div>
-                            </div>
+                        <td style="padding: 18px 32px 24px 32px; background-color: #FAFDFC; border-top: 1px solid #EEF4F3;">
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                                <tr>
+                                    <td style="font-size: 12px; color: #64748B; line-height: 1.6;">
+                                        Need help? Reply or write to <a href="mailto:{support_email}" style="color: #089A8D; text-decoration: none; font-weight: 600;">{support_email}</a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style="padding-top: 8px; font-size: 11px; color: #94A3B8; line-height: 1.5;">
+                                        &copy; 2026 FlyoraGo &bull;
+                                        <a href="{site_url}" style="color: #64748B; text-decoration: none;">flyorago.me</a> &bull;
+                                        <a href="{site_url}/privacy" style="color: #64748B; text-decoration: none;">Privacy</a> &bull;
+                                        <a href="{site_url}/terms" style="color: #64748B; text-decoration: none;">Terms</a>
+                                    </td>
+                                </tr>
+                            </table>
                         </td>
                     </tr>
 
@@ -162,24 +141,44 @@ def get_master_layout(title: str, badge_text: str, badge_type: str, body_html: s
     return html
 
 
-# ─── GOOGLE & META STYLE COMPONENTS ────────────────────────────────────────
+# ─── REUSABLE COMPONENTS ───────────────────────────────────────────────────
 
-def component_alert_box(title: str, text: str, alert_type: str = "danger") -> str:
+def component_otp_box(label: str, otp: str, expiry_note: str = "Expires in 10 minutes") -> str:
+    return f"""
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin: 22px 0; background-color: #F4FBF9; border: 1px solid #CBE8E3; border-radius: 14px;">
+        <tr>
+            <td align="center" style="padding: 24px 20px;">
+                <div style="font-size: 11px; font-weight: 700; color: #067A70; text-transform: uppercase; letter-spacing: 1.4px; margin-bottom: 10px;">
+                    {label}
+                </div>
+                <div style="font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 36px; font-weight: 800; color: #062738; letter-spacing: 10px; line-height: 1.1; padding-left: 10px;">
+                    {otp}
+                </div>
+                <div style="margin-top: 12px; font-size: 12px; color: #526B78; font-weight: 500;">
+                    {expiry_note} &bull; Single-use code
+                </div>
+            </td>
+        </tr>
+    </table>
+    """
+
+
+def component_alert_box(title: str, text: str, alert_type: str = "info") -> str:
     styles = {
-        'danger':  {'bg': '#fff1f2', 'border': '#f43f5e', 'title': '#be123c', 'text': '#9f1239', 'icon': '🚨'},
-        'success': {'bg': '#f0fdf4', 'border': '#22c55e', 'title': '#15803d', 'text': '#166534', 'icon': '✅'},
-        'info':    {'bg': '#f0f9ff', 'border': '#0ea5e9', 'title': '#0369a1', 'text': '#075985', 'icon': '🛡️'},
+        "danger":  {"bg": "#FEF2F2", "border": "#FECACA", "title": "#991B1B", "text": "#7F1D1D"},
+        "success": {"bg": "#ECFDF5", "border": "#A7F3D0", "title": "#065F46", "text": "#064E3B"},
+        "info":    {"bg": "#F8FAFC", "border": "#E2E8F0", "title": "#1E293B", "text": "#475569"},
     }
-    st = styles.get(alert_type, styles['danger'])
+    st = styles.get(alert_type, styles["info"])
 
     return f"""
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: {st['bg']}; border-left: 5px solid {st['border']}; border-radius: 10px; margin: 20px 0;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: {st['bg']}; border: 1px solid {st['border']}; border-radius: 12px; margin: 18px 0 4px 0;">
         <tr>
-            <td style="padding: 18px 20px;">
-                <div style="font-size: 15px; font-weight: 800; color: {st['title']}; margin-bottom: 6px;">
-                    <span style="margin-right: 6px;">{st['icon']}</span> {title}
+            <td style="padding: 14px 16px;">
+                <div style="font-size: 13px; font-weight: 700; color: {st['title']}; margin-bottom: 4px;">
+                    {title}
                 </div>
-                <div style="font-size: 14px; color: {st['text']}; line-height: 1.6;">
+                <div style="font-size: 13px; color: {st['text']}; line-height: 1.55;">
                     {text}
                 </div>
             </td>
@@ -187,29 +186,30 @@ def component_alert_box(title: str, text: str, alert_type: str = "danger") -> st
     </table>
     """
 
+
 def component_status_card(title: str, rows: list) -> str:
     rows_html = ""
     total = len(rows)
     for idx, row in enumerate(rows):
         label, val_html = row[0], row[1]
-        border_style = "border-bottom: 1px solid #e2e8f0;" if idx < total - 1 else ""
-        
+        border_style = "border-bottom: 1px solid #E2ECEA;" if idx < total - 1 else ""
+
         rows_html += f"""
         <tr>
-            <td style="padding: 14px 0; font-size: 14px; color: #64748b; font-weight: 700; {border_style}">
+            <td style="padding: 12px 0; font-size: 13.5px; color: #64748B; font-weight: 600; {border_style}">
                 {label}
             </td>
-            <td align="right" style="padding: 14px 0; font-size: 14px; {border_style}">
+            <td align="right" style="padding: 12px 0; font-size: 13.5px; {border_style}">
                 {val_html}
             </td>
         </tr>
         """
 
     return f"""
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; margin: 20px 0;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color: #F8FBFA; border: 1px solid #E2ECEA; border-radius: 12px; margin: 18px 0;">
         <tr>
-            <td style="padding: 20px 24px;">
-                <div style="font-size: 12px; font-weight: 800; color: #0d9488; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px;">
+            <td style="padding: 16px 20px;">
+                <div style="font-size: 11px; font-weight: 700; color: #089A8D; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;">
                     {title}
                 </div>
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
@@ -220,10 +220,11 @@ def component_status_card(title: str, rows: list) -> str:
     </table>
     """
 
+
 def component_primary_button(text: str, url: str) -> str:
     return f"""
-    <div style="margin: 28px 0; text-align: center;">
-        <a href="{url}" class="btn-action" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #0d9488 0%, #059669 100%); color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 800; padding: 14px 34px; border-radius: 12px; box-shadow: 0 4px 14px rgba(13, 148, 136, 0.35); letter-spacing: 0.3px;">
+    <div style="margin: 24px 0 8px 0; text-align: center;">
+        <a href="{url}" target="_blank" style="display: inline-block; background-color: #089A8D; color: #FFFFFF; text-decoration: none; font-size: 14.5px; font-weight: 700; padding: 13px 28px; border-radius: 10px;">
             {text} &rarr;
         </a>
     </div>
@@ -234,233 +235,260 @@ def component_primary_button(text: str, url: str) -> str:
 
 def build_account_restricted_email(context: dict) -> tuple:
     ctx = sanitize_context(context)
-    email_or_name = ctx.get('firstName') or ctx.get('email') or 'user'
-    reason = ctx.get('blockReason', 'Account temporarily restricted by system administration.')
-    site_url = getattr(settings, 'SITE_URL', 'https://flyorago.me')
+    email_or_name = ctx.get("firstName") or ctx.get("email") or "there"
+    reason = ctx.get("blockReason", "Account temporarily restricted by system administration.")
 
     subject = "Important: Your FlyoraGo account has been restricted"
-    
+
     body = f"""
-    <div style="font-size: 16px; color: #0f172a; line-height: 1.6; margin-bottom: 16px;">
-        Hi <strong style="color: #0d9488;">{email_or_name}</strong>,
+    <div style="font-size: 15px; color: #334155; line-height: 1.6; margin-bottom: 14px;">
+        Hi <strong style="color: #062738;">{email_or_name}</strong>,
     </div>
-    <div style="font-size: 15px; color: #475569; line-height: 1.6; margin-bottom: 20px;">
-        Your FlyoraGo account has been temporarily restricted by an administrator as a security measure.
+    <div style="font-size: 14.5px; color: #475569; line-height: 1.65;">
+        Your FlyoraGo account has been temporarily restricted as a security precaution.
     </div>
 
-    {component_alert_box('Security Notice: Restriction Details', f'<strong>Reason:</strong> {reason}', 'danger')}
+    {component_alert_box("Restriction details", f"<strong>Reason:</strong> {reason}", "danger")}
 
-    {component_status_card('ACCOUNT STATUS DETAILS', [
-        ('Current Status', '<span style="background: #ffe4e6; color: #e11d48; padding: 4px 10px; border-radius: 6px; font-weight: 800;">RESTRICTED</span>'),
-        ('Account Impact', '<span style="color: #0f172a; font-weight: 700;">Login & active marketplace features are paused</span>')
+    {component_status_card("Account status", [
+        ("Current Status", '<span style="background: #FEF2F2; color: #B91C1C; padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12px;">RESTRICTED</span>'),
+        ("Access Impact", '<span style="color: #0F172A; font-weight: 600;">Login &amp; marketplace actions paused</span>')
     ])}
 
-    <div style="font-size: 14px; color: #64748b; line-height: 1.6; margin: 20px 0 10px 0;">
-        If you believe this action was taken in error, you can submit a review request directly to our security & compliance department.
+    <div style="font-size: 13.5px; color: #64748B; line-height: 1.6;">
+        If you believe this was a mistake, please reach out to our support team to review your account.
     </div>
 
-    {component_primary_button('Contact Security Support', 'mailto:support@flyorago.tech')}
+    {component_primary_button("Contact Support", "mailto:support@flyorago.me")}
     """
 
     html = get_master_layout(
         title=subject,
-        badge_text="RESTRICTED",
+        badge_text="Restricted",
         badge_type="danger",
         body_html=body,
-        ref_id="FG-SEC-RESTRICT-2026",
-        hero_title="Account Status Notice"
+        hero_title="Account Access Restricted",
     )
-    text = f"Hi {email_or_name},\nYour FlyoraGo account has been restricted.\nReason: {reason}\nContact support@flyorago.tech"
+    text = f"Hi {email_or_name},\nYour FlyoraGo account has been restricted.\nReason: {reason}\nContact support@flyorago.me"
     return subject, html, text
+
 
 def build_account_reactivated_email(context: dict) -> tuple:
     ctx = sanitize_context(context)
-    email_or_name = ctx.get('firstName') or ctx.get('email') or 'user'
-    site_url = getattr(settings, 'SITE_URL', 'https://flyorago.me')
+    email_or_name = ctx.get("firstName") or ctx.get("email") or "there"
+    site_url = getattr(settings, "SITE_URL", "https://flyorago.me")
 
     subject = "Your FlyoraGo account has been reactivated"
 
     body = f"""
-    <div style="font-size: 16px; color: #0f172a; line-height: 1.6; margin-bottom: 16px;">
-        Hi <strong style="color: #0d9488;">{email_or_name}</strong>,
+    <div style="font-size: 15px; color: #334155; line-height: 1.6; margin-bottom: 14px;">
+        Hi <strong style="color: #062738;">{email_or_name}</strong>,
     </div>
-    <div style="font-size: 15px; color: #475569; line-height: 1.6; margin-bottom: 20px;">
-        Great news! Your FlyoraGo account has been successfully reactivated and restored to full active standing.
+    <div style="font-size: 14.5px; color: #475569; line-height: 1.65;">
+        Your FlyoraGo account has been reviewed and restored to active status. You can now sign in and continue using all features.
     </div>
 
-    {component_alert_box('Account Verified & Restored', 'All restriction parameters have been cleared. You now have full access.', 'success')}
-
-    {component_status_card('ACCOUNT STATUS DETAILS', [
-        ('Current Status', '<span style="background: #dcfce7; color: #15803d; padding: 4px 10px; border-radius: 6px; font-weight: 800;">ACTIVE</span>'),
-        ('Access Level', '<span style="color: #0f172a; font-weight: 700;">Full Unrestricted Access</span>')
+    {component_status_card("Account status", [
+        ("Current Status", '<span style="background: #ECFDF5; color: #047857; padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12px;">ACTIVE</span>'),
+        ("Access Level", '<span style="color: #0F172A; font-weight: 600;">Full Access Restored</span>')
     ])}
 
-    {component_primary_button('Open FlyoraGo Marketplace', f'{site_url}/login')}
+    {component_primary_button("Sign In to FlyoraGo", f"{site_url}/login")}
     """
 
     html = get_master_layout(
         title=subject,
-        badge_text="ACTIVE",
+        badge_text="Active",
         badge_type="success",
         body_html=body,
-        ref_id="FG-SEC-ACTIVE-2026",
-        hero_title="Account Reactivated"
+        hero_title="Account Reactivated",
     )
-    text = f"Hi {email_or_name},\nYour FlyoraGo account has been reactivated.\nLogin: {site_url}/login"
+    text = f"Hi {email_or_name},\nYour FlyoraGo account has been reactivated.\nSign in: {site_url}/login"
     return subject, html, text
+
 
 def build_welcome_email(context: dict) -> tuple:
     ctx = sanitize_context(context)
-    email_or_name = ctx.get('firstName') or ctx.get('email') or 'user'
-    site_url = getattr(settings, 'SITE_URL', 'https://flyorago.me')
+    email_or_name = ctx.get("firstName") or ctx.get("email") or "there"
+    site_url = getattr(settings, "SITE_URL", "https://flyorago.me")
 
     subject = "Welcome to FlyoraGo"
 
     body = f"""
-    <div style="font-size: 16px; color: #0f172a; line-height: 1.6; margin-bottom: 16px;">
-        Welcome <strong style="color: #0d9488;">{email_or_name}</strong>,
+    <div style="font-size: 15px; color: #334155; line-height: 1.6; margin-bottom: 14px;">
+        Hi <strong style="color: #062738;">{email_or_name}</strong>,
     </div>
-    <div style="font-size: 15px; color: #475569; line-height: 1.6; margin-bottom: 20px;">
-        Thank you for creating an account with FlyoraGo — the world's most trusted peer-to-peer transport & luggage network.
+    <div style="font-size: 14.5px; color: #475569; line-height: 1.65;">
+        Welcome to FlyoraGo — the trusted peer-to-peer network connecting air travelers with parcel senders worldwide.
     </div>
 
-    {component_status_card('AVAILABLE CAPABILITIES', [
-        ('For Air Travelers', '<span style="color: #0f172a; font-weight: 700;">Earn rewards sharing spare flight luggage capacity</span>'),
-        ('For Parcel Senders', '<span style="color: #0f172a; font-weight: 700;">Ship parcels worldwide with verified travelers</span>')
+    {component_status_card("What you can do", [
+        ("For Travelers", '<span style="color: #0F172A; font-weight: 600;">Earn on spare luggage allowance</span>'),
+        ("For Senders", '<span style="color: #0F172A; font-weight: 600;">Ship safely with KYC &amp; escrow</span>')
     ])}
 
-    {component_primary_button('Explore FlyoraGo Platform', site_url)}
+    {component_primary_button("Explore FlyoraGo", site_url)}
     """
 
     html = get_master_layout(
         title=subject,
-        badge_text="WELCOME",
+        badge_text="Welcome",
         badge_type="info",
         body_html=body,
-        ref_id="FG-USER-JOIN-2026",
-        hero_title="Welcome to FlyoraGo"
+        hero_title="Welcome to FlyoraGo",
     )
-    text = f"Welcome {email_or_name}!\nYour FlyoraGo account is active."
+    text = f"Hi {email_or_name},\nWelcome to FlyoraGo! Your account has been created."
     return subject, html, text
+
 
 def build_verification_otp_email(context: dict) -> tuple:
     ctx = sanitize_context(context)
-    email_or_name = ctx.get('firstName') or ctx.get('email') or 'user'
-    otp = ctx.get('otp', '000000')
+    email_or_name = ctx.get("firstName") or ctx.get("email") or "there"
+    otp = ctx.get("otp", "000000")
 
-    subject = "Verify your FlyoraGo email address"
+    subject = f"{otp} is your FlyoraGo verification code"
 
     body = f"""
-    <div style="font-size: 16px; color: #0f172a; line-height: 1.6; margin-bottom: 16px;">
-        Hi <strong style="color: #0d9488;">{email_or_name}</strong>,
+    <div style="font-size: 15px; color: #334155; line-height: 1.6; margin-bottom: 12px;">
+        Hi <strong style="color: #062738;">{email_or_name}</strong>,
     </div>
-    <div style="font-size: 15px; color: #475569; line-height: 1.6; margin-bottom: 20px;">
-        Please enter the security verification code below to authorize your session:
-    </div>
-
-    <div style="background: linear-gradient(135deg, #f0fdfa 0%, #e0f2fe 100%); border: 2px dashed #0d9488; border-radius: 16px; padding: 28px; text-align: center; margin: 24px 0;">
-        <div style="font-size: 12px; font-weight: 800; color: #0d9488; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px;">SECURITY OTP CODE</div>
-        <div style="font-size: 38px; font-weight: 900; color: #0f172a; letter-spacing: 8px;">{otp}</div>
-        <div style="font-size: 12px; color: #64748b; margin-top: 10px;">Expires in 10 minutes. Do not share this code.</div>
+    <div style="font-size: 14.5px; color: #475569; line-height: 1.65;">
+        Thanks for signing up for FlyoraGo. Enter this 6-digit verification code in the app to confirm your email address and activate your account:
     </div>
 
-    {component_alert_box('Security Reminder', 'If you did not request this verification code, please ignore this message.', 'info')}
+    {component_otp_box("Verification Code", otp, "Expires in 10 minutes")}
+
+    <div style="font-size: 13px; color: #64748B; line-height: 1.6;">
+        For your security, never share this code with anyone. FlyoraGo staff will never ask you for your OTP.
+    </div>
+
+    {component_alert_box(
+        "Didn't create an account?",
+        "You can safely ignore this email. No account will be activated without entering this verification code.",
+        "info",
+    )}
     """
 
     html = get_master_layout(
         title=subject,
-        badge_text="SECURITY",
-        badge_type="warning",
+        badge_text="Email Verification",
+        badge_type="info",
         body_html=body,
-        ref_id="FG-AUTH-VERIFY-2026",
-        hero_title="Email Verification"
+        hero_title="Verify your email address",
+        subtitle="Confirm your email to complete your FlyoraGo registration.",
     )
-    text = f"Hi {email_or_name},\nYour verification code is: {otp}"
+    text = (
+        f"Hi {email_or_name},\n\n"
+        f"Your FlyoraGo verification code is: {otp}\n"
+        f"This code expires in 10 minutes. Do not share it with anyone.\n\n"
+        f"If you did not create a FlyoraGo account, you can safely ignore this email."
+    )
     return subject, html, text
+
 
 def build_password_reset_otp_email(context: dict) -> tuple:
     ctx = sanitize_context(context)
-    email_or_name = ctx.get('firstName') or ctx.get('email') or 'user'
-    otp = ctx.get('otp', '000000')
+    email_or_name = ctx.get("firstName") or ctx.get("email") or "there"
+    otp = ctx.get("otp", "000000")
 
-    subject = "Reset your FlyoraGo password"
+    subject = f"{otp} is your FlyoraGo password reset code"
 
     body = f"""
-    <div style="font-size: 16px; color: #0f172a; line-height: 1.6; margin-bottom: 16px;">
-        Hi <strong style="color: #0d9488;">{email_or_name}</strong>,
+    <div style="font-size: 15px; color: #334155; line-height: 1.6; margin-bottom: 12px;">
+        Hi <strong style="color: #062738;">{email_or_name}</strong>,
     </div>
-    <div style="font-size: 15px; color: #475569; line-height: 1.6; margin-bottom: 20px;">
-        A password reset authorization was requested for your FlyoraGo account. Use the code below:
-    </div>
-
-    <div style="background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border: 2px dashed #f59e0b; border-radius: 16px; padding: 28px; text-align: center; margin: 24px 0;">
-        <div style="font-size: 12px; font-weight: 800; color: #b45309; text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 8px;">AUTHORIZATION CODE</div>
-        <div style="font-size: 38px; font-weight: 900; color: #0f172a; letter-spacing: 8px;">{otp}</div>
-        <div style="font-size: 12px; color: #64748b; margin-top: 10px;">Expires in 10 minutes.</div>
+    <div style="font-size: 14.5px; color: #475569; line-height: 1.65;">
+        We received a request to reset the password for your FlyoraGo account. Enter the 6-digit code below on the password reset screen to choose a new password:
     </div>
 
-    {component_alert_box('Account Protection', 'If you did not initiate this password reset, please change your password immediately.', 'danger')}
+    {component_otp_box("Password Reset Code", otp, "Expires in 10 minutes")}
+
+    <div style="font-size: 13px; color: #64748B; line-height: 1.6;">
+        &bull; Never share this code with anyone, including anyone claiming to be FlyoraGo support.<br />
+        &bull; This code can only be used once and expires automatically after 10 minutes.
+    </div>
+
+    {component_alert_box(
+        "Didn't request a password reset?",
+        "You can safely ignore this email — your password has not been changed. If you notice repeated requests, consider updating your password from Account Settings.",
+        "info",
+    )}
     """
 
     html = get_master_layout(
         title=subject,
-        badge_text="PASSWORD RESET",
+        badge_text="Password Reset",
         badge_type="warning",
         body_html=body,
-        ref_id="FG-AUTH-RESET-2026",
-        hero_title="Password Reset Request"
+        hero_title="Reset your password",
+        subtitle="Use the one-time code below to secure your FlyoraGo account.",
     )
-    text = f"Hi {email_or_name},\nYour password reset code is: {otp}"
+    text = (
+        f"Hi {email_or_name},\n\n"
+        f"We received a request to reset your FlyoraGo password.\n"
+        f"Your 6-digit reset code is: {otp} (valid for 10 minutes).\n\n"
+        f"Do not share this code with anyone.\n"
+        f"If you did not request a password reset, you can safely ignore this email — your password has not been changed."
+    )
     return subject, html, text
+
 
 def build_kyc_status_email(context: dict) -> tuple:
     ctx = sanitize_context(context)
-    email_or_name = ctx.get('firstName') or ctx.get('email') or 'user'
-    status = ctx.get('status', 'PENDING').upper()
-    reason = ctx.get('rejectionReason', '')
-    site_url = getattr(settings, 'SITE_URL', 'https://flyorago.me')
+    email_or_name = ctx.get("firstName") or ctx.get("email") or "there"
+    status = ctx.get("status", "PENDING").upper()
+    reason = ctx.get("rejectionReason", "")
+    site_url = getattr(settings, "SITE_URL", "https://flyorago.me")
 
-    if status == 'APPROVED':
+    if status == "APPROVED":
         subject = "Your FlyoraGo KYC Verification is Approved"
         body = f"""
-        <div style="font-size: 16px; color: #0f172a;">Hi <strong style="color: #0d9488;">{email_or_name}</strong>,</div>
-        <div style="font-size: 15px; color: #475569; margin-top: 8px;">Your identity verification submission has passed verification successfully.</div>
-        {component_alert_box('Identity Verified', 'You now hold a Verified Traveler badge on FlyoraGo.', 'success')}
-        {component_status_card('KYC STATUS DETAILS', [('Verification Status', '<span style="background: #dcfce7; color: #15803d; padding: 4px 10px; border-radius: 6px; font-weight: 800;">APPROVED</span>')])}
-        {component_primary_button('View Profile & Badges', f'{site_url}/profile')}
+        <div style="font-size: 15px; color: #334155;">Hi <strong style="color: #062738;">{email_or_name}</strong>,</div>
+        <div style="font-size: 14.5px; color: #475569; margin-top: 10px; line-height: 1.65;">Your identity verification has been approved. You now hold a Verified Traveler badge on FlyoraGo.</div>
+        {component_status_card("KYC status", [("Verification Status", '<span style="background: #ECFDF5; color: #047857; padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12px;">APPROVED</span>')])}
+        {component_primary_button("View Profile", f"{site_url}/profile")}
         """
-        b_type = 'success'
-    elif status == 'REJECTED':
+        b_type = "success"
+    elif status == "REJECTED":
         subject = "FlyoraGo KYC Verification Update"
         body = f"""
-        <div style="font-size: 16px; color: #0f172a;">Hi <strong style="color: #0d9488;">{email_or_name}</strong>,</div>
-        <div style="font-size: 15px; color: #475569; margin-top: 8px;">Our compliance team requires additional information to approve your KYC.</div>
-        {component_alert_box('Review Findings', f'<strong>Reason:</strong> {reason or "Document unreadable or invalid."}', 'danger')}
-        {component_status_card('KYC STATUS DETAILS', [('Verification Status', '<span style="background: #ffe4e6; color: #e11d48; padding: 4px 10px; border-radius: 6px; font-weight: 800;">REJECTED</span>')])}
-        {component_primary_button('Resubmit Documents', f'{site_url}/kyc')}
+        <div style="font-size: 15px; color: #334155;">Hi <strong style="color: #062738;">{email_or_name}</strong>,</div>
+        <div style="font-size: 14.5px; color: #475569; margin-top: 10px; line-height: 1.65;">We need clearer verification documents to approve your KYC.</div>
+        {component_alert_box("Review notes", f"<strong>Reason:</strong> {reason or 'Document unreadable or invalid.'}", "danger")}
+        {component_status_card("KYC status", [("Verification Status", '<span style="background: #FEF2F2; color: #B91C1C; padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12px;">REJECTED</span>')])}
+        {component_primary_button("Resubmit Documents", f"{site_url}/kyc")}
         """
-        b_type = 'danger'
+        b_type = "danger"
     else:
         subject = "Your FlyoraGo KYC Documents Received"
         body = f"""
-        <div style="font-size: 16px; color: #0f172a;">Hi <strong style="color: #0d9488;">{email_or_name}</strong>,</div>
-        <div style="font-size: 15px; color: #475569; margin-top: 8px;">We have safely received your verification documents and are processing them.</div>
-        {component_status_card('KYC STATUS DETAILS', [('Verification Status', '<span style="background: #e0f2fe; color: #0369a1; padding: 4px 10px; border-radius: 6px; font-weight: 800;">UNDER REVIEW</span>')])}
+        <div style="font-size: 15px; color: #334155;">Hi <strong style="color: #062738;">{email_or_name}</strong>,</div>
+        <div style="font-size: 14.5px; color: #475569; margin-top: 10px; line-height: 1.65;">We have received your verification documents and are currently reviewing them.</div>
+        {component_status_card("KYC status", [("Verification Status", '<span style="background: #F0FDFA; color: #0F766E; padding: 3px 9px; border-radius: 6px; font-weight: 700; font-size: 12px;">UNDER REVIEW</span>')])}
         """
-        b_type = 'info'
+        b_type = "info"
 
     html = get_master_layout(
         title=subject,
         badge_text=f"KYC {status}",
         badge_type=b_type,
         body_html=body,
-        ref_id="FG-KYC-STATUS-2026",
-        hero_title="KYC Verification Notice"
+        hero_title="KYC Verification Update",
     )
     text = f"Hi {email_or_name},\nYour KYC status is: {status}"
     return subject, html, text
 
-def build_generic_event_email(title: str, recipient_name: str, message: str, details: list = None, cta_text: str = None, cta_url: str = None, badge: str = "NOTICE", badge_type: str = "info") -> tuple:
+
+def build_generic_event_email(
+    title: str,
+    recipient_name: str,
+    message: str,
+    details: list = None,
+    cta_text: str = None,
+    cta_url: str = None,
+    badge: str = "NOTICE",
+    badge_type: str = "info",
+) -> tuple:
     t_s = sanitize_value(title)
     n_s = sanitize_value(recipient_name)
     m_s = sanitize_value(message)
@@ -469,18 +497,18 @@ def build_generic_event_email(title: str, recipient_name: str, message: str, det
     if details:
         for d in details:
             if isinstance(d, (list, tuple)):
-                status_rows.append((d[0], f'<span style="color: #0f172a; font-weight: 700;">{d[1]}</span>'))
+                status_rows.append((d[0], f'<span style="color: #0F172A; font-weight: 600;">{d[1]}</span>'))
             elif isinstance(d, dict):
-                status_rows.append((d.get('label', ''), f'<span style="color: #0f172a; font-weight: 700;">{d.get("value", "")}</span>'))
+                status_rows.append((d.get("label", ""), f'<span style="color: #0F172A; font-weight: 600;">{d.get("value", "")}</span>'))
 
-    card_html = component_status_card('EVENT DETAILS', status_rows) if status_rows else ''
-    btn_html = component_primary_button(cta_text or 'Open FlyoraGo', cta_url or 'https://flyorago.me') if (cta_text and cta_url) else ''
+    card_html = component_status_card("Details", status_rows) if status_rows else ""
+    btn_html = component_primary_button(cta_text or "Open FlyoraGo", cta_url or "https://flyorago.me") if (cta_text and cta_url) else ""
 
     body = f"""
-    <div style="font-size: 16px; color: #0f172a; line-height: 1.6; margin-bottom: 16px;">
-        Hi <strong style="color: #0d9488;">{n_s}</strong>,
+    <div style="font-size: 15px; color: #334155; line-height: 1.6; margin-bottom: 12px;">
+        Hi <strong style="color: #062738;">{n_s}</strong>,
     </div>
-    <div style="font-size: 15px; color: #475569; line-height: 1.6; margin-bottom: 20px;">
+    <div style="font-size: 14.5px; color: #475569; line-height: 1.65; margin-bottom: 16px;">
         {m_s}
     </div>
     {card_html}
@@ -491,8 +519,7 @@ def build_generic_event_email(title: str, recipient_name: str, message: str, det
         badge_text=badge,
         badge_type=badge_type,
         body_html=body,
-        ref_id="FG-EVENT-NOTICE-2026",
-        hero_title=t_s
+        hero_title=t_s,
     )
     text = f"Hi {n_s},\n{m_s}"
     return t_s, html, text

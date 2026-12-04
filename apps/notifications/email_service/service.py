@@ -2,7 +2,7 @@ import logging
 from django.utils import timezone
 from notifications.models import EmailLog
 
-from .client import ResendEmailClient
+from .client import get_email_client
 from .templates import (
     build_account_restricted_email,
     build_account_reactivated_email,
@@ -37,6 +37,8 @@ class EmailService:
                 logger.info(f"Duplicate email event suppressed via idempotency key: '{idempotency_key}'")
                 return True
 
+        provider_name, email_client = get_email_client()
+
         # 2. Create EmailLog in QUEUED status
         log_entry = None
         try:
@@ -45,20 +47,20 @@ class EmailService:
                 template=template_name,
                 subject=subject,
                 event=event_name,
-                provider='Resend',
+                provider=provider_name,
                 status='QUEUED',
                 idempotency_key=idempotency_key
             )
         except Exception as db_err:
             logger.error(f"Failed to create EmailLog entry: {db_err}")
 
-        # 3. Attempt Resend Delivery
+        # 3. Attempt Email Delivery
         try:
             if log_entry:
                 log_entry.status = 'SENDING'
                 log_entry.save(update_fields=['status'])
 
-            success, msg_id, err_detail = ResendEmailClient.send_email(
+            success, msg_id, err_detail = email_client.send_email(
                 recipient=recipient,
                 subject=subject,
                 html_content=html_content,
@@ -77,7 +79,7 @@ class EmailService:
                     log_entry.status = 'FAILED'
                     log_entry.error = err_detail
                     log_entry.save(update_fields=['status', 'error'])
-                logger.error(f"Resend dispatch failed for {recipient}: {err_detail}")
+                logger.error(f"{provider_name} dispatch failed for {recipient}: {err_detail}")
                 return False
 
         except Exception as exc:

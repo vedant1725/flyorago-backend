@@ -23,6 +23,10 @@ class Message(models.Model):
 
     class Meta:
         ordering = ['created_at']
+        indexes = [
+            models.Index(fields=['conversation', 'created_at']),
+            models.Index(fields=['conversation', 'is_seen']),
+        ]
 
     def __str__(self):
         return f"Msg #{self.id} by {self.sender.email} in Conv #{self.conversation.id}"

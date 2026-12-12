@@ -190,10 +190,11 @@ class AdminTripsListView(views.APIView):
 
     @fast_api_cache(timeout=15, key_prefix="admin_trips")
     def get(self, request):
+        from django.db.models import Count
         from trips.models import Trip
         from trips.serializers import TripSerializer
-        trips = Trip.objects.all().select_related('user').order_by('-created_at')[:200]
-        return success_response(data=TripSerializer(trips, many=True).data, message='All trips')
+        trips = Trip.objects.all().select_related('user', 'user__profile').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')[:200]
+        return success_response(data=TripSerializer(trips, many=True, context={'request': request}).data, message='All trips')
 
 
 class AdminBookingsListView(views.APIView):
@@ -203,8 +204,8 @@ class AdminBookingsListView(views.APIView):
     def get(self, request):
         from bookings.models import Booking
         from bookings.serializers import BookingSerializer
-        bookings = Booking.objects.all().select_related('sender', 'traveler', 'trip').order_by('-created_at')[:200]
-        return success_response(data=BookingSerializer(bookings, many=True).data, message='All bookings')
+        bookings = Booking.objects.all().select_related('sender', 'sender__profile', 'traveler', 'traveler__profile', 'trip', 'sender_trip', 'shipment').prefetch_related('shipment__images').order_by('-created_at')[:200]
+        return success_response(data=BookingSerializer(bookings, many=True, context={'request': request}).data, message='All bookings')
 
 
 class AdminShipmentsListView(views.APIView):
@@ -268,6 +269,23 @@ class AdminUsersListView(views.APIView):
         end = start + page_size
         profiles = qs[start:end]
 
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
         data = []
         for profile in profiles:
             u = profile.user
@@ -278,6 +296,7 @@ class AdminUsersListView(views.APIView):
                 'lastName': u.last_name,
                 'fullName': f"{u.first_name} {u.last_name}".strip() or u.email.split('@')[0],
                 'phone': getattr(u, 'phone_number', '') or '',
+                'avatar': get_user_avatar_url(u, request=request),
                 'role': u.role or 'user',
                 'isActive': u.is_active,
                 'isStaff': u.is_staff,
@@ -633,14 +652,32 @@ class AdminDashboardOverviewView(views.APIView):
                     'users': sum(1 for u in users_times if s <= u < e),
                 })
 
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
+
         # 3. Trips, Bookings, Shipments, Users
-        trips_qs = Trip.objects.all().select_related('user').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')[:100]
-        bookings_qs = Booking.objects.all().select_related('sender', 'traveler', 'trip').order_by('-created_at')[:100]
+        trips_qs = Trip.objects.all().select_related('user', 'user__profile').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')[:100]
+        bookings_qs = Booking.objects.all().select_related('sender', 'sender__profile', 'traveler', 'traveler__profile', 'trip', 'sender_trip', 'shipment').prefetch_related('shipment__images').order_by('-created_at')[:100]
         shipments_qs = Shipment.objects.all().select_related('booking', 'booking__sender', 'booking__traveler', 'booking__trip').order_by('-created_at')[:100]
 
-        trips_data = TripSerializer(trips_qs, many=True).data
-        bookings_data = BookingSerializer(bookings_qs, many=True).data
-        shipments_data = ShipmentSerializer(shipments_qs, many=True).data
+        trips_data = TripSerializer(trips_qs, many=True, context={'request': request}).data
+        bookings_data = BookingSerializer(bookings_qs, many=True, context={'request': request}).data
+        shipments_data = ShipmentSerializer(shipments_qs, many=True, context={'request': request}).data
 
         # 4. KYC Users List
         kyc_users = []
@@ -651,11 +688,12 @@ class AdminDashboardOverviewView(views.APIView):
                 'fullName': f"{u.first_name} {u.last_name}".strip() or u.email.split('@')[0],
                 'email': u.email,
                 'phone': u.phone_number or '',
+                'avatar': get_user_avatar_url(u, request=request),
                 'documentType': prof.kyc_document_type or 'Gov ID',
-                'frontImage': prof.kyc_document_front or '',
-                'backImage': prof.kyc_document_back or '',
-                'passportImage': prof.kyc_passport or '',
-                'selfieImage': prof.kyc_selfie or '',
+                'frontImage': _resolve_doc_url(prof.kyc_document_front or '', 'kyc_docs', prof, 'kyc_document_front'),
+                'backImage': _resolve_doc_url(prof.kyc_document_back or '', 'kyc_docs', prof, 'kyc_document_back'),
+                'passportImage': _resolve_doc_url(prof.kyc_passport or '', 'kyc_docs', prof, 'kyc_passport'),
+                'selfieImage': _resolve_doc_url(prof.kyc_selfie or '', 'kyc_docs', prof, 'kyc_selfie'),
                 'status': prof.kyc_status,
                 'rejectionReason': prof.kyc_rejection_reason or '',
                 'submittedAt': u.date_joined.isoformat()
@@ -670,6 +708,7 @@ class AdminDashboardOverviewView(views.APIView):
                 'fullName': f"{u.first_name} {u.last_name}".strip() or u.email.split('@')[0],
                 'email': u.email,
                 'phone': u.phone_number or '',
+                'avatar': get_user_avatar_url(u, request=request),
                 'role': u.role,
                 'isActive': u.is_active,
                 'isStaff': u.is_staff,
@@ -693,7 +732,7 @@ class AdminDashboardOverviewView(views.APIView):
                     'status': d.status,
                     'resolution': getattr(d, 'resolution', ''),
                     'created_at': d.created_at.isoformat(),
-                    'images': [{'id': img.id, 'image': img.image, 'uploaded_at': img.uploaded_at.isoformat()} for img in d.images.all()]
+                    'images': [{'id': img.id, 'image': _resolve_doc_url(img.image or '', 'disputes', img, 'image'), 'uploaded_at': img.uploaded_at.isoformat()} for img in d.images.all()]
                 })
         except Exception:
             pass
@@ -720,12 +759,13 @@ class AdminDashboardOverviewView(views.APIView):
         trust_profiles = []
         try:
             from trust_scores.models import TrustProfile
-            for ts in TrustProfile.objects.all().select_related('user')[:50]:
+            for ts in TrustProfile.objects.all().select_related('user', 'user__profile')[:50]:
                 trust_profiles.append({
                     'id': ts.id,
                     'userId': str(ts.user.id),
                     'userName': f"{ts.user.first_name} {ts.user.last_name}".strip() or ts.user.email.split('@')[0],
                     'userEmail': ts.user.email,
+                    'avatar': get_user_avatar_url(ts.user, request=request),
                     'overallScore': ts.score,
                     'tier': ts.level,
                     'verificationStatus': ts.status
@@ -763,6 +803,7 @@ class AdminDashboardOverviewView(views.APIView):
 
         return success_response(
             data={
+                'adminAvatar': get_user_avatar_url(request.user, request=request),
                 'stats': stats,
                 'chart': {'points': points},
                 'trips': trips_data,
@@ -793,10 +834,13 @@ class SenderDashboardOverviewView(views.APIView):
         from bookings.serializers import BookingSerializer
         from notifications.models import Notification
 
+        from django.db.models import Count
         user = request.user
-        sender_trips_qs = Trip.objects.filter(user=user).select_related('user').order_by('-created_at')
-        bookings_qs = Booking.objects.filter(Q(sender=user) | Q(traveler=user)).select_related('sender', 'traveler', 'trip').order_by('-created_at')
-        available_travelers_qs = Trip.objects.filter(status='Active').exclude(airline='SENDER_REQUEST').select_related('user').order_by('-created_at')[:50]
+        sender_trips_qs = Trip.objects.filter(user=user).select_related('user', 'user__profile').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')
+        bookings_qs = Booking.objects.filter(Q(sender=user) | Q(traveler=user)).select_related(
+            'sender', 'sender__profile', 'traveler', 'traveler__profile', 'trip', 'sender_trip', 'shipment'
+        ).prefetch_related('shipment__images').order_by('-created_at')
+        available_travelers_qs = Trip.objects.filter(status='Active').exclude(airline='SENDER_REQUEST').select_related('user', 'user__profile').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')[:50]
         
         notif_list = []
         try:
@@ -812,16 +856,34 @@ class SenderDashboardOverviewView(views.APIView):
         except Exception:
             pass
 
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
         return success_response(
             data={
                 'user': {
                     'id': str(user.id),
                     'name': f"{user.first_name} {user.last_name}".strip() or user.email.split('@')[0],
                     'email': user.email,
+                    'avatar': get_user_avatar_url(user, request=request),
                 },
-                'trips': TripSerializer(sender_trips_qs, many=True).data,
-                'bookings': BookingSerializer(bookings_qs, many=True).data,
-                'availableTravelers': TripSerializer(available_travelers_qs, many=True).data,
+                'trips': TripSerializer(sender_trips_qs, many=True, context={'request': request}).data,
+                'bookings': BookingSerializer(bookings_qs, many=True, context={'request': request}).data,
+                'availableTravelers': TripSerializer(available_travelers_qs, many=True, context={'request': request}).data,
                 'notifications': notif_list
             },
             message="Sender Dashboard Overview Fetched"
@@ -842,11 +904,13 @@ class TravelerDashboardOverviewView(views.APIView):
         from bookings.serializers import BookingSerializer
         from notifications.models import Notification
         user = request.user
-        from django.db.models import Sum
+        from django.db.models import Sum, Count
         from decimal import Decimal
-        traveler_trips_qs = Trip.objects.filter(user=user).exclude(airline='SENDER_REQUEST').select_related('user').order_by('-created_at')
-        bookings_qs = Booking.objects.filter(Q(traveler=user) | Q(sender=user)).select_related('sender', 'traveler', 'trip').order_by('-created_at')
-        available_senders_qs = Trip.objects.filter(airline='SENDER_REQUEST', status='Active').select_related('user').order_by('-created_at')[:50]
+        traveler_trips_qs = Trip.objects.filter(user=user).exclude(airline='SENDER_REQUEST').select_related('user', 'user__profile').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')
+        bookings_qs = Booking.objects.filter(Q(traveler=user) | Q(sender=user)).select_related(
+            'sender', 'sender__profile', 'traveler', 'traveler__profile', 'trip', 'sender_trip', 'shipment'
+        ).prefetch_related('shipment__images').order_by('-created_at')
+        available_senders_qs = Trip.objects.filter(airline='SENDER_REQUEST', status='Active').select_related('user', 'user__profile').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')[:50]
         
         # Calculate real traveler earnings strictly when payment has been released
         completed_bookings = Booking.objects.filter(
@@ -875,16 +939,34 @@ class TravelerDashboardOverviewView(views.APIView):
         except Exception:
             pass
 
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
         return success_response(
             data={
                 'user': {
                     'id': str(user.id),
                     'name': f"{user.first_name} {user.last_name}".strip() or user.email.split('@')[0],
                     'email': user.email,
+                    'avatar': get_user_avatar_url(user, request=request),
                 },
-                'trips': TripSerializer(traveler_trips_qs, many=True).data,
-                'bookings': BookingSerializer(bookings_qs, many=True).data,
-                'availableSenders': TripSerializer(available_senders_qs, many=True).data,
+                'trips': TripSerializer(traveler_trips_qs, many=True, context={'request': request}).data,
+                'bookings': BookingSerializer(bookings_qs, many=True, context={'request': request}).data,
+                'availableSenders': TripSerializer(available_senders_qs, many=True, context={'request': request}).data,
                 'notifications': notif_list,
                 'total_earnings': float(total_earnings),
                 'completed_trips': completed_count,
@@ -908,15 +990,21 @@ class UserDashboardOverviewView(views.APIView):
         from bookings.serializers import BookingSerializer
         from notifications.models import Notification
 
+        from django.db.models import Count
         user = request.user
-        trips_qs = Trip.objects.filter(user=user).select_related('user').order_by('-created_at')
-        bookings_qs = Booking.objects.filter(Q(sender=user) | Q(traveler=user)).select_related('sender', 'traveler', 'trip', 'sender_trip').prefetch_related('shipment__images').order_by('-created_at')
+        trips_qs = Trip.objects.filter(user=user).select_related('user', 'user__profile').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')
+        bookings_qs = Booking.objects.filter(Q(sender=user) | Q(traveler=user)).select_related(
+            'sender', 'sender__profile', 'traveler', 'traveler__profile', 'trip', 'sender_trip', 'shipment'
+        ).prefetch_related('shipment__images').order_by('-created_at')
         
         trust_data = {'score': 550, 'level': 'STANDARD', 'activity_logs': []}
         try:
+            from trust_scores.models import TrustProfile
             from trust_scores.engine import TrustEngine
             from trust_scores.serializers import TrustProfileSerializer
-            tp = TrustEngine.recalculate_profile(user)
+            tp = TrustProfile.objects.filter(user=user).prefetch_related('activity_logs').first()
+            if not tp:
+                tp = TrustEngine.recalculate_profile(user)
             if tp:
                 trust_data = TrustProfileSerializer(tp, context={'request': request}).data
         except Exception as e:
@@ -956,15 +1044,33 @@ class UserDashboardOverviewView(views.APIView):
         except Exception as e:
             print("ERROR IN BOOKINGS SERIALIZATION:", e)
 
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
         return success_response(
             data={
                 'user': {
                     'id': str(user.id),
                     'name': f"{user.first_name} {user.last_name}".strip() or user.email.split('@')[0],
                     'email': user.email,
+                    'avatar': get_user_avatar_url(user, request=request),
                 },
-                'trips': trips_data,
-                'bookings': bookings_data,
+                'trips': TripSerializer(trips_qs, many=True, context={'request': request}).data,
+                'bookings': BookingSerializer(bookings_qs, many=True, context={'request': request}).data,
                 'trustProfile': trust_data,
                 'kycStatus': kyc_status,
                 'notifications': notif_list,

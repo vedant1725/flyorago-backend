@@ -75,8 +75,18 @@ class Booking(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     def save(self, *args, **kwargs):
-        if self.package_image and isinstance(self.package_image, str) and (self.package_image.startswith('data:image') or len(self.package_image) > 500):
-            self.package_image = '📦'
+        if self.package_image and isinstance(self.package_image, str):
+            raw_img = self.package_image.strip()
+            from common.media_utils import is_image_ref, persist_image_list
+            if raw_img.startswith('[') or is_image_ref(raw_img) or len(raw_img) > 500:
+                saved_urls = persist_image_list(raw_img, subdir='parcel_images')
+                if len(saved_urls) == 1:
+                    self.package_image = saved_urls[0]
+                elif len(saved_urls) > 1:
+                    import json
+                    self.package_image = json.dumps(saved_urls)
+                elif raw_img.startswith('data:image') or len(raw_img) > 500:
+                    self.package_image = '📦'
         super().save(*args, **kwargs)
         if not self.delivery_otp and self.id:
             calc_otp = str((self.id * 3791 + 100000) % 900000 + 100000)
@@ -88,6 +98,10 @@ class Booking(models.Model):
             models.Index(fields=['sender']),
             models.Index(fields=['traveler']),
             models.Index(fields=['status']),
+            models.Index(fields=['sender', '-created_at']),
+            models.Index(fields=['traveler', '-created_at']),
+            models.Index(fields=['trip', 'status']),
+            models.Index(fields=['-created_at']),
         ]
 
     def __str__(self):

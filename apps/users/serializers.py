@@ -30,11 +30,12 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 class UserSerializer(serializers.ModelSerializer):
     kyc_status = serializers.SerializerMethodField()
+    avatar = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ('id', 'email', 'first_name', 'last_name', 'phone_number', 'role', 'is_verified', 'kyc_status')
-        read_only_fields = ('id', 'is_verified', 'kyc_status')
+        fields = ('id', 'email', 'first_name', 'last_name', 'phone_number', 'role', 'is_verified', 'kyc_status', 'avatar')
+        read_only_fields = ('id', 'is_verified', 'kyc_status', 'avatar')
 
     def get_kyc_status(self, obj) -> str:
         from profiles.models import Profile
@@ -43,6 +44,10 @@ class UserSerializer(serializers.ModelSerializer):
             return profile.kyc_status
         except Exception:
             return 'NOT_SUBMITTED'
+
+    def get_avatar(self, obj) -> str:
+        from common.media_utils import get_user_avatar_url
+        return get_user_avatar_url(obj, request=self.context.get('request'))
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, required=True, style={'input_type': 'password'})

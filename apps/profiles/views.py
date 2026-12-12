@@ -30,12 +30,20 @@ class ProfileMeView(views.APIView):
 
     def get(self, request):
         profile, created = Profile.objects.get_or_create(user=request.user)
-        serializer = ProfileSerializer(profile)
+        serializer = ProfileSerializer(profile, context={'request': request})
         return success_response(data=serializer.data, message="Profile fetched successfully")
 
     def patch(self, request):
         profile, created = Profile.objects.get_or_create(user=request.user)
-        serializer = ProfileSerializer(profile, data=request.data, partial=True)
+        payload = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        uploaded_file = request.FILES.get('avatar') if hasattr(request, 'FILES') else None
+        if uploaded_file is not None:
+            import base64
+            content_type = getattr(uploaded_file, 'content_type', None) or 'image/jpeg'
+            b64 = base64.b64encode(uploaded_file.read()).decode('utf-8')
+            payload['avatar'] = f"data:{content_type};base64,{b64}"
+
+        serializer = ProfileSerializer(profile, data=payload, partial=True, context={'request': request})
         if serializer.is_valid():
             serializer.save()
             return success_response(data=serializer.data, message="Profile updated successfully")

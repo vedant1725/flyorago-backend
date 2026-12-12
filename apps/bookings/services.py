@@ -129,7 +129,8 @@ class BookingWorkflowService:
                         'event_type': event_type,
                         'message': message,
                         'booking_id': booking.id,
-                        'status': booking.status
+                        'status': booking.status,
+                        'silent_refresh': True,
                     }
                 )
                 
@@ -143,7 +144,8 @@ class BookingWorkflowService:
                             'event_type': event_type,
                             'message': message,
                             'booking_id': booking.id,
-                            'status': booking.status
+                            'status': booking.status,
+                            'silent_refresh': True,
                         }
                     )
             except Exception as e:
@@ -273,14 +275,9 @@ class BookingWorkflowService:
         return booking
 
     @staticmethod
-    def upload_verification(booking, images=None):
-        allowed_statuses = [
-            'PAID', 'Payment Completed', 'Parcel Verification', 'Pickup Scheduled',
-            'ACCEPTED', 'PARCEL_VERIFIED', 'Traveller Accepted', 'Ready For Transit'
-        ]
-        is_paid = booking.payment_status in ['Escrow Hold', 'PAID', 'Released'] or booking.status in allowed_statuses
-        if not is_paid and booking.status not in allowed_statuses:
-            raise ValueError(f"Cannot verify parcel from status {booking.status}. Payment must be completed first.")
+    def upload_verification(booking, verification_images=None):
+        if booking.status not in ['PAID', 'ACCEPTED']:
+            raise ValueError(f"Cannot verify parcel from status {booking.status}")
             
         booking.status = 'PARCEL_VERIFIED'
 
@@ -348,7 +345,16 @@ class BookingWorkflowService:
 
         try:
             if hasattr(booking, 'shipment') and booking.shipment:
-                from shipments.models import ShipmentLog
+                from shipments.models import ShipmentLog, ShipmentImage
+                if verification_images:
+                    for img_url in verification_images:
+                        if img_url:
+                            ShipmentImage.objects.create(
+                                shipment=booking.shipment,
+                                image_url=img_url,
+                                image_type='pickup',
+                                is_verification_image=True,
+                            )
                 ShipmentLog.objects.create(
                     shipment=booking.shipment,
                     status='Package Verified',

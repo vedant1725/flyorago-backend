@@ -1,6 +1,15 @@
 from trips.location_views import LocationSearchView
 from django.contrib import admin
-from django.urls import path, include
+from django.conf import settings
+from django.urls import path, include, re_path
+from django.views.static import serve as media_serve
+
+
+def cached_media_serve(request, path, document_root=None):
+    response = media_serve(request, path, document_root=document_root)
+    if response.status_code == 200:
+        response['Cache-Control'] = 'public, max-age=31536000, immutable'
+    return response
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 from profiles.views import KYCStatusView, KYCSubmitView, KYCAdminListView, KYCAdminActionView
 from bookings.views import MatchTravellerListView, MatchShipmentListView
@@ -113,6 +122,9 @@ urlpatterns = [
     # Matching Engine
     path('api/matches/find-travellers/<int:shipment_id>/', MatchTravellerListView.as_view(), name='match_travellers_root'),
     path('api/matches/find-shipments/<int:trip_id>/', MatchShipmentListView.as_view(), name='match_shipments_root'),
+
+    # Serve uploaded parcel/verification media files with immutable caching
+    re_path(r'^media/(?P<path>.*)$', cached_media_serve, {'document_root': settings.MEDIA_ROOT}),
 ]
 
 from django.conf import settings

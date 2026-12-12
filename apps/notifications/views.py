@@ -11,7 +11,7 @@ class NotificationListView(generics.ListAPIView):
     serializer_class = NotificationSerializer
 
     def get_queryset(self):
-        return Notification.objects.filter(user=self.request.user)
+        return Notification.objects.filter(user=self.request.user).order_by('-created_at')[:50]
 
     def list(self, request, *args, **kwargs):
         queryset = self.get_queryset()

@@ -33,8 +33,8 @@ class BookingListCreateView(generics.ListCreateAPIView):
         queryset = Booking.objects.all().select_related(
             'sender', 'sender__profile', 
             'traveler', 'traveler__profile', 
-            'trip'
-        )
+            'trip', 'sender_trip', 'shipment'
+        ).prefetch_related('shipment__images')
         
         admin_all = self.request.query_params.get('admin_all', 'false').lower() == 'true'
         
@@ -102,12 +102,7 @@ class BookingListCreateView(generics.ListCreateAPIView):
                     sender_trip_obj = TripModel.objects.filter(id=st_id).first()
 
             if sender_trip_obj:
-                if (not rec_name or rec_name.lower() == 'receiver') and sender_trip_obj.terminal_from and sender_trip_obj.terminal_from != 'N/A':
-                    rec_name = sender_trip_obj.terminal_from.strip()
-                if not rec_phone and sender_trip_obj.terminal_to and sender_trip_obj.terminal_to != 'N/A':
-                    rec_phone = sender_trip_obj.terminal_to.strip()
-                if not rec_addr and sender_trip_obj.to_location:
-                    rec_addr = sender_trip_obj.to_location.strip()
+                # Prefer full receiver details from JSON notes first (terminal_from/to have 20-char limits)
                 if sender_trip_obj.notes:
                     try:
                         import json
@@ -117,10 +112,31 @@ class BookingListCreateView(generics.ListCreateAPIView):
                                 rec_name = (st_notes.get('receiver_name') or st_notes.get('receiverName') or '').strip()
                             if not rec_phone:
                                 rec_phone = (st_notes.get('receiver_phone') or st_notes.get('receiverPhone') or '').strip()
-                            if not rec_addr:
-                                rec_addr = (st_notes.get('receiver_address') or st_notes.get('receiverAddress') or '').strip()
+                            if not rec_addr or rec_addr == (sender_trip_obj.to_location or '').strip():
+                                note_addr = (st_notes.get('receiver_address') or st_notes.get('receiverAddress') or '').strip()
+                                if note_addr:
+                                    rec_addr = note_addr
                     except Exception:
                         pass
+                if (not rec_name or rec_name.lower() == 'receiver') and sender_trip_obj.terminal_from and sender_trip_obj.terminal_from != 'N/A':
+                    rec_name = sender_trip_obj.terminal_from.strip()
+                if not rec_phone and sender_trip_obj.terminal_to and sender_trip_obj.terminal_to != 'N/A':
+                    rec_phone = sender_trip_obj.terminal_to.strip()
+                if not rec_addr and sender_trip_obj.to_location:
+                    rec_addr = sender_trip_obj.to_location.strip()
+
+            from common.media_utils import persist_image_list, extract_valid_image_urls
+            import json as _json
+            raw_img_input = request.data.get('package_images') or serializer.validated_data.get('package_image') or request.data.get('package_image')
+            saved_imgs = persist_image_list(raw_img_input, subdir='parcel_images')
+            if not saved_imgs and sender_trip_obj:
+                saved_imgs = extract_valid_image_urls(getattr(sender_trip_obj, 'accepted_parcel_types', None))
+
+            resolved_pkg_image = (
+                saved_imgs[0] if len(saved_imgs) == 1
+                else _json.dumps(saved_imgs) if len(saved_imgs) > 1
+                else serializer.validated_data.get('package_image')
+            )
 
             booking = serializer.save(
                 sender=request.user,
@@ -129,7 +145,8 @@ class BookingListCreateView(generics.ListCreateAPIView):
                 status='REQUEST_SENT' if trip else 'REQUEST_CREATED',
                 receiver_name=rec_name,
                 receiver_phone=rec_phone,
-                receiver_address=rec_addr
+                receiver_address=rec_addr,
+                package_image=resolved_pkg_image,
             )
 
             if trip:
@@ -143,7 +160,7 @@ class BookingListCreateView(generics.ListCreateAPIView):
                 except Exception:
                     pass
             
-            full_data = BookingSerializer(booking).data
+            full_data = BookingSerializer(booking, context={'request': request}).data
             return success_response(data=full_data, message="Booking request sent successfully", status_code=status.HTTP_201_CREATED)
         return failure_response(errors=serializer.errors, message="Failed to create booking request")
 
@@ -153,10 +170,10 @@ class BookingDetailView(generics.RetrieveAPIView):
 
     def get_queryset(self):
         if self.request.user.role == 'admin' or self.request.user.is_staff:
-            return Booking.objects.all().select_related('sender', 'traveler', 'trip')
+            return Booking.objects.all().select_related('sender', 'sender__profile', 'traveler', 'traveler__profile', 'trip', 'sender_trip', 'shipment').prefetch_related('shipment__images')
         return Booking.objects.filter(
             Q(sender=self.request.user) | Q(traveler=self.request.user)
-        ).select_related('sender', 'traveler', 'trip')
+        ).select_related('sender', 'sender__profile', 'traveler', 'traveler__profile', 'trip', 'sender_trip', 'shipment').prefetch_related('shipment__images')
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()
@@ -197,7 +214,7 @@ class BookingActionView(views.APIView):
                         notif_type='booking',
                         extra={'booking_id': booking.id, 'action': 'SEND_REQUEST'}
                     )
-                return success_response(data=BookingSerializer(booking).data, message="Booking request sent")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Booking request sent")
 
             elif action in ['ACCEPT', 'Accept']:
                 if not is_traveler and not is_admin:
@@ -212,7 +229,7 @@ class BookingActionView(views.APIView):
                     notif_type='booking',
                     extra={'booking_id': booking.id, 'action': 'ACCEPT'}
                 )
-                return success_response(data=BookingSerializer(booking).data, message="Booking accepted")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Booking accepted")
 
             elif action in ['REJECT', 'Reject']:
                 if not is_traveler and not is_admin:
@@ -232,7 +249,7 @@ class BookingActionView(views.APIView):
                 BookingWorkflowService.trigger_websocket_notification(
                     booking, 'rejected', f"Traveler rejected Booking #{booking.id}."
                 )
-                return success_response(data=BookingSerializer(booking).data, message="Booking rejected")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Booking rejected")
 
             elif action in ['PAY', 'MARK_PAYMENT_COMPLETED', 'DEPOSIT_ESCROW']:
                 if not is_sender and not is_admin:
@@ -250,12 +267,20 @@ class BookingActionView(views.APIView):
                     notif_type='payment',
                     extra={'booking_id': booking.id, 'action': 'PAY'}
                 )
-                return success_response(data=BookingSerializer(booking).data, message="Payment secured in Escrow")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Payment secured in Escrow")
 
             elif action == 'VERIFY_PARCEL':
                 if not is_traveler and not is_admin:
                     return failure_response(message="Only traveler can verify parcel")
-                booking = BookingWorkflowService.upload_verification(booking)
+                from common.media_utils import persist_image_list
+                raw_verif = (
+                    request.data.get('package_images')
+                    or (request.data.get('payload') or {}).get('images')
+                    or request.data.get('images')
+                    or []
+                )
+                verif_urls = persist_image_list(raw_verif, subdir='verification_images')
+                booking = BookingWorkflowService.upload_verification(booking, verification_images=verif_urls)
                 # Notify Sender only
                 MultiLevelNotificationEngine.send_user_notification(
                     user=booking.sender,
@@ -264,7 +289,7 @@ class BookingActionView(views.APIView):
                     notif_type='booking',
                     extra={'booking_id': booking.id, 'action': 'VERIFY_PARCEL'}
                 )
-                return success_response(data=BookingSerializer(booking).data, message="Parcel verified")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Parcel verified")
 
             elif action == 'START_TRANSIT':
                 if not is_traveler and not is_admin:
@@ -278,7 +303,7 @@ class BookingActionView(views.APIView):
                     notif_type='booking',
                     extra={'booking_id': booking.id, 'action': 'START_TRANSIT'}
                 )
-                return success_response(data=BookingSerializer(booking).data, message="Transit started")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Transit started")
 
             elif action in ['ARRIVED', 'FLIGHT_LANDED']:
                 if not is_traveler and not is_admin:
@@ -292,7 +317,7 @@ class BookingActionView(views.APIView):
                     notif_type='booking',
                     extra={'booking_id': booking.id, 'action': 'ARRIVED'}
                 )
-                return success_response(data=BookingSerializer(booking).data, message="Flight arrived")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Flight arrived")
 
             elif action == 'OUT_FOR_DELIVERY':
                 if not is_traveler and not is_admin:
@@ -315,7 +340,7 @@ class BookingActionView(views.APIView):
                 BookingWorkflowService.trigger_websocket_notification(
                     booking, 'otp_generated', f"OTP for Booking #{booking.id} has been generated."
                 )
-                return success_response(data=BookingSerializer(booking).data, message="Out for delivery. OTP Generated")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Out for delivery. OTP Generated")
 
             elif action == 'CONFIRM_DELIVERY':
                 input_otp = str(request.data.get('otp') or request.data.get('delivery_otp') or '').strip()
@@ -330,13 +355,13 @@ class BookingActionView(views.APIView):
                 except Exception:
                     pass
                     
-                return success_response(data=BookingSerializer(booking).data, message="Delivery confirmed")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Delivery confirmed")
 
             elif action == 'RELEASE_ESCROW':
                 if not is_admin:
                     return failure_response(message="Only admin can release escrow manually")
                 booking = BookingWorkflowService.release_escrow(booking)
-                return success_response(data=BookingSerializer(booking).data, message="Escrow released")
+                return success_response(data=BookingSerializer(booking, context={'request': request}).data, message="Escrow released")
                 
             return failure_response(message="Invalid action name")
             

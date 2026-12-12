@@ -42,18 +42,36 @@ class Trip(models.Model):
 
     def save(self, *args, **kwargs):
         if self.accepted_parcel_types:
+            from common.media_utils import is_image_ref, persist_image_item
             if isinstance(self.accepted_parcel_types, list):
-                self.accepted_parcel_types = [
-                    t if (isinstance(t, str) and not t.startswith('data:image') and len(t) < 300) else '📦 Parcel Item'
-                    for t in self.accepted_parcel_types
-                ]
-            elif isinstance(self.accepted_parcel_types, str) and (self.accepted_parcel_types.startswith('data:image') or len(self.accepted_parcel_types) > 300):
-                self.accepted_parcel_types = ['📦 Parcel Item']
+                cleaned = []
+                for t in self.accepted_parcel_types:
+                    if isinstance(t, str):
+                        if is_image_ref(t):
+                            saved_url = persist_image_item(t, subdir='parcel_images')
+                            if saved_url:
+                                cleaned.append(saved_url)
+                        elif len(t) < 300:
+                            cleaned.append(t)
+                        else:
+                            cleaned.append('📦 Parcel Item')
+                    else:
+                        cleaned.append('📦 Parcel Item')
+                self.accepted_parcel_types = cleaned
+            elif isinstance(self.accepted_parcel_types, str):
+                if is_image_ref(self.accepted_parcel_types):
+                    saved_url = persist_image_item(self.accepted_parcel_types, subdir='parcel_images')
+                    self.accepted_parcel_types = [saved_url] if saved_url else ['📦 Parcel Item']
+                elif len(self.accepted_parcel_types) > 300:
+                    self.accepted_parcel_types = ['📦 Parcel Item']
         super().save(*args, **kwargs)
 
     class Meta:
         indexes = [
             models.Index(fields=['user']),
+            models.Index(fields=['user', '-created_at']),
+            models.Index(fields=['status', '-created_at']),
+            models.Index(fields=['airline']),
             models.Index(fields=['from_location', 'to_location']),
             models.Index(fields=['departure_date']),
             models.Index(fields=['status']),

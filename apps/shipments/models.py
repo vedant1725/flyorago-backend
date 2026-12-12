@@ -40,6 +40,7 @@ class Shipment(models.Model):
         indexes = [
             models.Index(fields=['tracking_number']),
             models.Index(fields=['status']),
+            models.Index(fields=['-created_at']),
         ]
 
     def save(self, *args, **kwargs):
@@ -62,6 +63,9 @@ class ShipmentLog(models.Model):
 
     class Meta:
         ordering = ['-timestamp']
+        indexes = [
+            models.Index(fields=['shipment', '-timestamp']),
+        ]
 
     def __str__(self):
         return f"[{self.timestamp.strftime('%Y-%m-%d %H:%M')}] {self.status} - {self.description}"

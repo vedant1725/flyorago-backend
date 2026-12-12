@@ -51,7 +51,8 @@ class NotificationConsumer(AsyncWebsocketConsumer):
             'message': event.get('message', f"Booking status has changed to {status_name}."),
             'event_type': event.get('event_type'),
             'booking_id': event.get('booking_id'),
-            'status': event.get('status')
+            'status': event.get('status'),
+            'silent_refresh': bool(event.get('silent_refresh', True)),
         }))
 
     async def dispute_update(self, event):

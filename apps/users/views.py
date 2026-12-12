@@ -167,7 +167,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
 
                 user_dict = {}
                 try:
-                    user_dict = dict(UserSerializer(diag_user).data)
+                    user_dict = dict(UserSerializer(diag_user, context={'request': request}).data)
                 except Exception as ser_err:
                     print(f"LOGIN DEBUG - UserSerializer note: {ser_err}")
                     user_dict = {'email': diag_user.email}
@@ -181,6 +181,7 @@ class CustomTokenObtainPairView(TokenObtainPairView):
                     'user': user_dict,
                     'userId': str(diag_user.id),
                     'fullName': user_dict['fullName'],
+                    'avatar': user_dict.get('avatar', ''),
                     'is_verified': is_user_verified,
                 }
                 print("LOGIN DEBUG - SUCCESS for:", diag_user.email, "is_verified:", is_user_verified)
@@ -263,7 +264,7 @@ class UserRegisterView(views.APIView):
                     'access': str(refresh.access_token),
                 }
 
-                user_dict = dict(UserSerializer(user).data)
+                user_dict = dict(UserSerializer(user, context={'request': request}).data)
                 user_dict['tokens'] = tokens
 
                 # In a real system, send email/sms here.
@@ -478,9 +479,9 @@ class GoogleLoginView(views.APIView):
                 user.save()
 
                 profile, _ = Profile.objects.get_or_create(user=user)
-                if picture and not profile.profile_image:
-                    profile.profile_image = picture
-                    profile.save()
+                if picture and not profile.avatar:
+                    profile.avatar = picture
+                    profile.save(update_fields=['avatar'])
                 Wallet.objects.get_or_create(user=user)
             else:
                 if not user.is_active:
@@ -496,13 +497,16 @@ class GoogleLoginView(views.APIView):
                 'access': str(refresh.access_token),
             }
 
+            from common.media_utils import get_user_avatar_url
+            avatar_url = get_user_avatar_url(user, request=request)
             full_name = f"{user.first_name} {user.last_name}".strip() or email.split('@')[0]
             user_data = {
                 'id': str(user.id),
                 'email': user.email,
                 'name': full_name,
                 'role': getattr(user, 'role', 'sender'),
-                'is_verified': getattr(user, 'is_verified', True)
+                'is_verified': getattr(user, 'is_verified', True),
+                'avatar': avatar_url,
             }
 
             kyc_status = getattr(user.profile, 'kyc_status', 'NOT_SUBMITTED') if hasattr(user, 'profile') else 'NOT_SUBMITTED'
@@ -515,6 +519,7 @@ class GoogleLoginView(views.APIView):
                     'fullName': full_name,
                     'email': user.email,
                     'role': user_data['role'],
+                    'avatar': avatar_url,
                     'kycStatus': kyc_status
                 },
                 message="Google login successful"

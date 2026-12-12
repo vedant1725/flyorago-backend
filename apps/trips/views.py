@@ -56,7 +56,34 @@ class TripListCreateView(generics.ListCreateAPIView):
         return success_response(data=serializer.data, message="Trips retrieved successfully")
 
     def create(self, request, *args, **kwargs):
-        serializer = self.get_serializer(data=request.data)
+        data = request.data.copy() if hasattr(request.data, 'copy') else dict(request.data)
+        # Ensure receiver details passed either directly or inside notes are always persisted in Trip.notes
+        rec_name = (data.get('receiver_name') or data.get('receiverName') or '').strip()
+        rec_phone = (data.get('receiver_phone') or data.get('receiverPhone') or '').strip()
+        rec_addr = (data.get('receiver_address') or data.get('receiverAddress') or '').strip()
+        if rec_name or rec_phone or rec_addr:
+            import json as _json
+            existing_notes = {}
+            if data.get('notes'):
+                try:
+                    parsed = _json.loads(data['notes']) if isinstance(data['notes'], str) else data['notes']
+                    if isinstance(parsed, dict):
+                        existing_notes = parsed
+                except Exception:
+                    pass
+            if rec_name and not existing_notes.get('receiver_name'):
+                existing_notes['receiver_name'] = rec_name
+            if rec_phone and not existing_notes.get('receiver_phone'):
+                existing_notes['receiver_phone'] = rec_phone
+            if rec_addr and not existing_notes.get('receiver_address'):
+                existing_notes['receiver_address'] = rec_addr
+            data['notes'] = _json.dumps(existing_notes)
+        if data.get('terminal_from'):
+            data['terminal_from'] = str(data['terminal_from']).strip()[:20]
+        if data.get('terminal_to'):
+            data['terminal_to'] = str(data['terminal_to']).strip()[:20]
+
+        serializer = self.get_serializer(data=data)
         if serializer.is_valid():
             trip = serializer.save(user=request.user)
             
@@ -88,9 +115,51 @@ class TripListCreateView(generics.ListCreateAPIView):
             except Exception as e:
                 print("Error syncing LuggageListing:", e)
 
-            full_data = TripSerializer(trip).data
+            full_data = TripSerializer(trip, context={'request': request}).data
             return success_response(data=full_data, message="Trip registered successfully", status_code=status.HTTP_201_CREATED)
         return failure_response(errors=serializer.errors, message="Failed to create trip")
+
+
+class TripUploadPhotosView(generics.GenericAPIView):
+    permission_classes = [permissions.IsAuthenticated, IsKYCApproved]
+    serializer_class = TripSerializer
+    queryset = Trip.objects.all()
+
+    def post(self, request, pk):
+        trip = self.get_object()
+        if trip.user != request.user and request.user.role != 'admin' and not request.user.is_staff:
+            return failure_response(
+                message="You do not have permission to upload photos for this trip",
+                status_code=status.HTTP_403_FORBIDDEN
+            )
+
+        raw_images = request.data.get('images') or request.data.get('package_images') or []
+        from common.media_utils import persist_image_list, _canonical_media_key
+        saved_urls = persist_image_list(raw_images, subdir='parcel_images')
+        if not saved_urls:
+            return failure_response(message="No valid parcel images provided", status_code=status.HTTP_400_BAD_REQUEST)
+
+        existing = trip.accepted_parcel_types if isinstance(trip.accepted_parcel_types, list) else []
+        merged = []
+        seen_keys = set()
+        for x in existing:
+            if isinstance(x, str) and x != '📦 Parcel Item':
+                key = _canonical_media_key(x)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    merged.append(key if key.startswith('/media/') else x)
+        for url in saved_urls:
+            key = _canonical_media_key(url)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                merged.append(url)
+        trip.accepted_parcel_types = merged
+        trip.save()
+
+        return success_response(
+            data=TripSerializer(trip, context={'request': request}).data,
+            message="Parcel photos uploaded successfully"
+        )
 
 class TripDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [permissions.IsAuthenticated, IsKYCApproved]

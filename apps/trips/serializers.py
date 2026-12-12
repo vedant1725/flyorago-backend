@@ -7,6 +7,11 @@ class TripSerializer(serializers.ModelSerializer):
     traveler_name = serializers.SerializerMethodField()
     traveler_email = serializers.CharField(source='user.email', read_only=True)
     traveler_id = serializers.IntegerField(source='user.id', read_only=True)
+    traveler_avatar = serializers.SerializerMethodField()
+    parcel_images = serializers.SerializerMethodField()
+    receiver_name = serializers.SerializerMethodField()
+    receiver_phone = serializers.SerializerMethodField()
+    receiver_address = serializers.SerializerMethodField()
 
     class Meta:
         model = Trip
@@ -14,9 +19,10 @@ class TripSerializer(serializers.ModelSerializer):
             'id', 'user', 'flight_number', 'airline', 'aircraft',
             'from_location', 'to_location', 'from_airport', 'to_airport',
             'departure_date', 'departure_time', 'arrival_date', 'arrival_time',
-            'duration', 'terminal_from', 'terminal_to', 'seats',
-            'capacity_weight', 'available_weight', 'price_per_kg', 'accepted_parcel_types', 'status', 'created_at',
-            'bookings_count', 'progress', 'traveler_name', 'traveler_email', 'traveler_id'
+            'duration', 'terminal_from', 'terminal_to', 'seats', 'notes',
+            'receiver_name', 'receiver_phone', 'receiver_address',
+            'capacity_weight', 'available_weight', 'price_per_kg', 'accepted_parcel_types', 'parcel_images', 'status', 'created_at',
+            'bookings_count', 'progress', 'traveler_name', 'traveler_email', 'traveler_id', 'traveler_avatar'
         )
         read_only_fields = ('id', 'created_at', 'available_weight')
 
@@ -26,20 +32,77 @@ class TripSerializer(serializers.ModelSerializer):
         name = f"{obj.user.first_name} {obj.user.last_name}".strip()
         return name or (obj.user.email.split('@')[0] if obj.user.email else "Traveler")
 
+    def get_traveler_avatar(self, obj) -> str:
+        from common.media_utils import get_user_avatar_url
+        return get_user_avatar_url(obj.user, request=self.context.get('request'))
+
     accepted_parcel_types = serializers.SerializerMethodField()
 
     def get_accepted_parcel_types(self, obj) -> list:
+        from common.media_utils import is_image_ref, resolve_media_url
         raw = getattr(obj, 'accepted_parcel_types', None)
         if not raw:
             return []
+        request = self.context.get('request')
         if isinstance(raw, list):
-            return [
-                t if (isinstance(t, str) and not t.startswith('data:image') and len(t) < 300) else '📦 Parcel Item'
-                for t in raw
-            ]
-        if isinstance(raw, str) and not raw.startswith('data:image') and len(raw) < 300:
-            return [raw]
+            result = []
+            for t in raw:
+                if isinstance(t, str):
+                    if (t.startswith('http://') or t.startswith('https://') or t.startswith('/media/') or t.startswith('media/')) and len(t) < 1000:
+                        resolved = resolve_media_url(t, request=request)
+                        if resolved:
+                            result.append(resolved)
+                    elif not t.startswith('data:image') and len(t) < 300:
+                        result.append(t)
+                    else:
+                        result.append('📦 Parcel Item')
+                else:
+                    result.append('📦 Parcel Item')
+            return result
+        if isinstance(raw, str):
+            if (raw.startswith('http://') or raw.startswith('https://') or raw.startswith('/media/') or raw.startswith('media/')) and len(raw) < 1000:
+                resolved = resolve_media_url(raw, request=request)
+                return [resolved] if resolved else []
+            if not is_image_ref(raw) and len(raw) < 300:
+                return [raw]
         return ['📦 Parcel Item']
+
+    def _parse_receiver_notes(self, obj) -> dict:
+        raw = getattr(obj, 'notes', None)
+        if raw and isinstance(raw, str):
+            try:
+                import json
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    return parsed
+            except Exception:
+                pass
+        return {}
+
+    def get_receiver_name(self, obj) -> str:
+        notes = self._parse_receiver_notes(obj)
+        name = (notes.get('receiver_name') or notes.get('receiverName') or '').strip()
+        if name:
+            return name
+        tf = (getattr(obj, 'terminal_from', None) or '').strip()
+        return '' if tf in ('', 'N/A', 'Receiver') else tf
+
+    def get_receiver_phone(self, obj) -> str:
+        notes = self._parse_receiver_notes(obj)
+        phone = (notes.get('receiver_phone') or notes.get('receiverPhone') or '').strip()
+        if phone:
+            return phone
+        tt = (getattr(obj, 'terminal_to', None) or '').strip()
+        return '' if tt in ('', 'N/A') else tt
+
+    def get_receiver_address(self, obj) -> str:
+        notes = self._parse_receiver_notes(obj)
+        addr = (notes.get('receiver_address') or notes.get('receiverAddress') or '').strip()
+        return addr or (getattr(obj, 'to_location', None) or '').strip()
+
+    def get_parcel_images(self, obj) -> list:
+        from common.media_utils import extract_valid_image_urls
+        return extract_valid_image_urls(getattr(obj, 'accepted_parcel_types', None), request=self.context.get('request'))
 
     def get_bookings_count(self, obj) -> int:
         if hasattr(obj, 'bookings_count_annotated'):
@@ -47,10 +110,12 @@ class TripSerializer(serializers.ModelSerializer):
         return obj.bookings.count() if hasattr(obj, 'bookings') else 0
 
     def get_progress(self, obj) -> int:
-        if obj.capacity_weight <= 0:
+        cap = float(obj.capacity_weight or 0)
+        avail = float(obj.available_weight or 0)
+        if cap <= 0:
             return 0
-        used = obj.capacity_weight - obj.available_weight
-        return int((used / obj.capacity_weight) * 100)
+        used = cap - avail
+        return int((used / cap) * 100)
 
 class TripCreateSerializer(serializers.ModelSerializer):
     flight_number = serializers.CharField(required=False, allow_blank=True, default='FL-101')
@@ -69,11 +134,15 @@ class TripCreateSerializer(serializers.ModelSerializer):
             'flight_number', 'airline', 'aircraft',
             'from_location', 'to_location', 'from_airport', 'to_airport',
             'departure_date', 'departure_time', 'arrival_date', 'arrival_time',
-            'duration', 'terminal_from', 'terminal_to', 'seats',
+            'duration', 'terminal_from', 'terminal_to', 'seats', 'notes',
             'capacity_weight', 'available_weight', 'price_per_kg', 'accepted_parcel_types', 'status'
         )
 
     def validate(self, attrs):
+        if attrs.get('terminal_from'):
+            attrs['terminal_from'] = str(attrs['terminal_from']).strip()[:20]
+        if attrs.get('terminal_to'):
+            attrs['terminal_to'] = str(attrs['terminal_to']).strip()[:20]
         if not attrs.get('arrival_date') and attrs.get('departure_date'):
             attrs['arrival_date'] = attrs['departure_date']
         if not attrs.get('flight_number'):

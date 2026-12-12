@@ -68,11 +68,13 @@ class ConversationSerializer(serializers.ModelSerializer):
         # Find the participant that is not the active request user
         other = obj.participants.exclude(id=request.user.id).first()
         if other:
+            from common.media_utils import get_user_avatar_url
             return {
                 'id': other.id,
                 'name': f"{other.first_name} {other.last_name}".strip() or other.email.split('@')[0],
                 'email': other.email,
-                'role': other.role
+                'role': other.role,
+                'avatar': get_user_avatar_url(other, request=request),
             }
         return {}
 

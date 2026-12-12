@@ -18,6 +18,10 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', '-created_at']),
+            models.Index(fields=['user', 'is_read']),
+        ]
 
     def __str__(self):
         return f"Notif for {self.user.email}: {self.title} (Read: {self.is_read})"
@@ -47,6 +51,10 @@ class EmailLog(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['status', '-created_at']),
+            models.Index(fields=['recipient']),
+        ]
 
     def __str__(self):
         return f"EmailLog ({self.status}) -> {self.recipient} [{self.template}]"

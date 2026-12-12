@@ -14,7 +14,8 @@ class ShipmentLogSerializer(serializers.ModelSerializer):
 class ShipmentSerializer(serializers.ModelSerializer):
     trackingNumber = serializers.CharField(source='tracking_number', read_only=True)
     packageName = serializers.CharField(source='booking.package_name', read_only=True)
-    packageImage = serializers.CharField(source='booking.package_image', read_only=True)
+    packageImage = serializers.SerializerMethodField()
+    packageImages = serializers.SerializerMethodField()
     category = serializers.CharField(source='booking.package_category', read_only=True)
     weight = serializers.DecimalField(source='booking.weight', max_digits=5, decimal_places=2, read_only=True)
     senderName = serializers.SerializerMethodField()
@@ -34,11 +35,34 @@ class ShipmentSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'trackingNumber', 'status', 'pickupAddress', 'deliveryAddress',
             'dimensions', 'insurance', 'eta', 'created_at', 'updated_at',
-            'packageName', 'packageImage', 'category', 'weight',
+            'packageName', 'packageImage', 'packageImages', 'category', 'weight',
             'senderName', 'travelerName', 'origin', 'destination', 'flightNumber', 'escrow',
             'pickupDate', 'logs'
         )
         read_only_fields = ('id', 'trackingNumber', 'created_at', 'updated_at')
+
+    def get_packageImage(self, obj) -> str:
+        img = getattr(obj.booking, 'package_image', None) or '📦'
+        if not isinstance(img, str) or img.startswith('http') or img.startswith('/') or img.startswith('[') or img.startswith('data:image') or len(img) > 10:
+            return '📦'
+        return img
+
+    def get_packageImages(self, obj) -> list:
+        from common.media_utils import extract_valid_image_urls
+        request = self.context.get('request')
+        urls = []
+        for candidate in (
+            getattr(obj.booking, 'package_image', None),
+            getattr(getattr(obj.booking, 'sender_trip', None), 'accepted_parcel_types', None),
+        ):
+            for u in extract_valid_image_urls(candidate, request=request):
+                if u not in urls:
+                    urls.append(u)
+        for img_obj in obj.images.all():
+            for u in extract_valid_image_urls(img_obj.image_url, request=request):
+                if u not in urls:
+                    urls.append(u)
+        return urls
 
     def get_senderName(self, obj) -> str:
         return f"{obj.booking.sender.first_name} {obj.booking.sender.last_name}".strip() or obj.booking.sender.email.split('@')[0]

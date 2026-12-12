@@ -23,11 +23,11 @@ class ShipmentListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         admin_all = self.request.query_params.get('admin_all', 'false').lower() == 'true'
         if admin_all and (self.request.user.role == 'admin' or self.request.user.is_staff):
-            return Shipment.objects.all().select_related('booking__sender', 'booking__traveler', 'booking__trip').prefetch_related('logs')
+            return Shipment.objects.all().select_related('booking__sender', 'booking__traveler', 'booking__trip', 'booking__sender_trip').prefetch_related('logs', 'images')
         # Fetch shipments where active user is sender or traveler in booking
         return Shipment.objects.filter(
             Q(booking__sender=self.request.user) | Q(booking__traveler=self.request.user)
-        ).select_related('booking__sender', 'booking__traveler', 'booking__trip').prefetch_related('logs')
+        ).select_related('booking__sender', 'booking__traveler', 'booking__trip', 'booking__sender_trip').prefetch_related('logs', 'images')
 
     def list(self, request, *args, **kwargs):
         queryset = self.filter_queryset(self.get_queryset())
@@ -70,10 +70,10 @@ class ShipmentDetailView(generics.RetrieveAPIView):
     
     def get_queryset(self):
         if self.request.user.role == 'admin' or self.request.user.is_staff:
-            return Shipment.objects.all().select_related('booking__sender', 'booking__traveler', 'booking__trip').prefetch_related('logs')
+            return Shipment.objects.all().select_related('booking__sender', 'booking__traveler', 'booking__trip', 'booking__sender_trip').prefetch_related('logs', 'images')
         return Shipment.objects.filter(
             Q(booking__sender=self.request.user) | Q(booking__traveler=self.request.user)
-        ).select_related('booking__sender', 'booking__traveler', 'booking__trip').prefetch_related('logs')
+        ).select_related('booking__sender', 'booking__traveler', 'booking__trip', 'booking__sender_trip').prefetch_related('logs', 'images')
 
     def retrieve(self, request, *args, **kwargs):
         instance = self.get_object()

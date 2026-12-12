@@ -33,6 +33,12 @@ class TrustProfile(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        indexes = [
+            models.Index(fields=['score']),
+            models.Index(fields=['level']),
+        ]
+
     def update_level(self):
         if self.score >= 950:
             self.level = 'ELITE'
@@ -63,6 +69,11 @@ class TrustActivityLog(models.Model):
     score_change = models.IntegerField()
     reason = models.CharField(max_length=255)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['profile', '-created_at']),
+        ]
 
     def __str__(self):
         return f"[{self.profile.user.email}] {self.score_change:+d} - {self.activity_type}"

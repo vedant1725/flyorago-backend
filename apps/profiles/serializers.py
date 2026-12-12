@@ -6,18 +6,30 @@ class ProfileSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source='user.first_name', required=False, allow_blank=True)
     last_name = serializers.CharField(source='user.last_name', required=False, allow_blank=True)
     phone_number = serializers.CharField(source='user.phone_number', required=False, allow_blank=True)
+    # Accept arbitrarily large base64 data URIs or URLs on input; update() persists them to /media/avatars/
+    avatar = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    avatar_url = serializers.CharField(required=False, allow_blank=True, allow_null=True, write_only=True)
 
     class Meta:
         model = Profile
         fields = (
             'id', 'email', 'first_name', 'last_name', 'phone_number',
-            'avatar', 'bio', 'languages', 'emergency_contact',
+            'avatar', 'avatar_url', 'bio', 'languages', 'emergency_contact',
             'pref_fragile', 'pref_electronics', 'pref_documents', 'pref_liquid',
             'kyc_status', 'kyc_rejection_reason', 'level', 'completed_trips', 'rating'
         )
         read_only_fields = ('id', 'kyc_status', 'kyc_rejection_reason', 'level', 'completed_trips', 'rating')
 
+    def to_representation(self, instance):
+        from common.media_utils import resolve_media_url
+        data = super().to_representation(instance)
+        resolved = resolve_media_url(data.get('avatar'), request=self.context.get('request')) or ''
+        data['avatar'] = resolved
+        data['avatar_url'] = resolved
+        return data
+
     def update(self, instance, validated_data):
+        from common.media_utils import persist_image_item
         user_data = validated_data.pop('user', {})
         if user_data:
             user = instance.user
@@ -25,6 +37,20 @@ class ProfileSerializer(serializers.ModelSerializer):
                 setattr(user, attr, value)
             user.save()
             instance.user = user
+
+        raw_avatar_url = validated_data.pop('avatar_url', None)
+        has_avatar_key = 'avatar' in validated_data
+        raw_avatar = validated_data.pop('avatar', None)
+        candidate_avatar = raw_avatar if (raw_avatar is not None and str(raw_avatar).strip()) else raw_avatar_url
+
+        if candidate_avatar is not None and str(candidate_avatar).strip():
+            persisted = persist_image_item(str(candidate_avatar).strip(), subdir='avatars')
+            if persisted:
+                validated_data['avatar'] = persisted
+            elif has_avatar_key and not instance.avatar:
+                # Ignore invalid transient client-only strings (e.g. file://) without failing other profile fields
+                pass
+        # Never wipe an existing saved avatar simply because an unhydrated form sent ""
         updated_instance = super().update(instance, validated_data)
         updated_instance.refresh_from_db()
         return updated_instance

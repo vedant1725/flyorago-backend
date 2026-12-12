@@ -56,6 +56,20 @@ class BookingSerializer(serializers.ModelSerializer):
             return obj.trip.price_per_kg
         return None
 
+    def get_trip_details(self, obj):
+        if not obj.trip:
+            return None
+        return {
+            'id': obj.trip.id,
+            'from_location': obj.trip.from_location,
+            'to_location': obj.trip.to_location,
+            'from_airport': obj.trip.from_airport,
+            'to_airport': obj.trip.to_airport,
+            'departure_date': obj.trip.departure_date,
+            'flight_number': obj.trip.flight_number,
+            'airline': obj.trip.airline,
+        }
+
     def _resolve_receiver_info(self, obj) -> dict:
         name = (obj.receiver_name or '').strip()
         if name.lower() in ('receiver', 'designated receiver', 'recipient'):

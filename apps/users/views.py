@@ -244,11 +244,11 @@ class UserRegisterView(views.APIView):
                 user.otp_expires_at = timezone.now() + timedelta(minutes=10)
                 user.save()
 
-                # Trigger non-blocking email notifications via Resend
+                # Trigger non-blocking email notifications (OTP first for immediate delivery)
                 try:
                     from notifications.email_service.service import EmailService
-                    EmailService.send_welcome(user)
                     EmailService.send_verification_otp(user, otp)
+                    EmailService.send_welcome(user)
                 except Exception as email_err:
                     print("Registration email dispatch warning:", email_err)
 

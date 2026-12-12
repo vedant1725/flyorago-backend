@@ -422,7 +422,13 @@ LOGGING = {
 AI_PROVIDER = env('AI_PROVIDER', default='gemini')
 GEMINI_API_KEY = env('GEMINI_API_KEY', default='')
 
-# Resend Email System Settings
+# Email System Settings (Brevo HTTP API / Brevo SMTP / Resend HTTP API)
+EMAIL_PROVIDER = env('EMAIL_PROVIDER', default='auto')
+BREVO_API_KEY = env('BREVO_API_KEY', default='')
+BREVO_SMTP_HOST = env('BREVO_SMTP_HOST', default='smtp-relay.brevo.com')
+BREVO_SMTP_PORT = env.int('BREVO_SMTP_PORT', default=587)
+BREVO_SMTP_USER = env('BREVO_SMTP_USER', default='')
+BREVO_SMTP_PASSWORD = env('BREVO_SMTP_PASSWORD', default='')
 RESEND_API_KEY = env('RESEND_API_KEY', default='')
 EMAIL_FROM = env('EMAIL_FROM', default='FlyoraGo <no-reply@flyorago.tech>')
 EMAIL_REPLY_TO = env('EMAIL_REPLY_TO', default='support@flyorago.tech')

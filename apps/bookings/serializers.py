@@ -41,6 +41,21 @@ class BookingSerializer(serializers.ModelSerializer):
             'verification_images', 'trip_details'
         )
 
+    def get_sender_name(self, obj) -> str:
+        if not obj.sender:
+            return ''
+        return (obj.sender.first_name or '').strip() or (obj.sender.email.split('@')[0] if obj.sender.email else '')
+
+    def get_traveler_name(self, obj) -> str:
+        if not obj.traveler:
+            return ''
+        return (obj.traveler.first_name or '').strip() or (obj.traveler.email.split('@')[0] if obj.traveler.email else '')
+
+    def get_trip_price_per_kg(self, obj):
+        if obj.trip and obj.trip.price_per_kg is not None:
+            return obj.trip.price_per_kg
+        return None
+
     def _resolve_receiver_info(self, obj) -> dict:
         name = (obj.receiver_name or '').strip()
         if name.lower() in ('receiver', 'designated receiver', 'recipient'):

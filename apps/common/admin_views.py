@@ -266,7 +266,23 @@ class AdminUsersListView(views.APIView):
         end = start + page_size
         profiles = qs[start:end]
 
-        from common.media_utils import get_user_avatar_url
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
         data = []
         for profile in profiles:
             u = profile.user
@@ -616,7 +632,23 @@ class AdminDashboardOverviewView(views.APIView):
                     'users': sum(1 for u in users_times if s <= u < e),
                 })
 
-        from common.media_utils import get_user_avatar_url
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
 
         # 3. Trips, Bookings, Shipments, Users
         trips_qs = Trip.objects.all().select_related('user', 'user__profile').annotate(bookings_count_annotated=Count('bookings')).order_by('-created_at')[:100]
@@ -638,10 +670,10 @@ class AdminDashboardOverviewView(views.APIView):
                 'phone': u.phone_number or '',
                 'avatar': get_user_avatar_url(u, request=request),
                 'documentType': prof.kyc_document_type or 'Gov ID',
-                'frontImage': prof.kyc_document_front or '',
-                'backImage': prof.kyc_document_back or '',
-                'passportImage': prof.kyc_passport or '',
-                'selfieImage': prof.kyc_selfie or '',
+                'frontImage': _resolve_doc_url(prof.kyc_document_front or '', 'kyc_docs', prof, 'kyc_document_front'),
+                'backImage': _resolve_doc_url(prof.kyc_document_back or '', 'kyc_docs', prof, 'kyc_document_back'),
+                'passportImage': _resolve_doc_url(prof.kyc_passport or '', 'kyc_docs', prof, 'kyc_passport'),
+                'selfieImage': _resolve_doc_url(prof.kyc_selfie or '', 'kyc_docs', prof, 'kyc_selfie'),
                 'status': prof.kyc_status,
                 'rejectionReason': prof.kyc_rejection_reason or '',
                 'submittedAt': u.date_joined.isoformat()
@@ -680,7 +712,7 @@ class AdminDashboardOverviewView(views.APIView):
                     'status': d.status,
                     'resolution': getattr(d, 'resolution', ''),
                     'created_at': d.created_at.isoformat(),
-                    'images': [{'id': img.id, 'image': img.image, 'uploaded_at': img.uploaded_at.isoformat()} for img in d.images.all()]
+                    'images': [{'id': img.id, 'image': _resolve_doc_url(img.image or '', 'disputes', img, 'image'), 'uploaded_at': img.uploaded_at.isoformat()} for img in d.images.all()]
                 })
         except Exception:
             pass
@@ -804,7 +836,23 @@ class SenderDashboardOverviewView(views.APIView):
         except Exception:
             pass
 
-        from common.media_utils import get_user_avatar_url
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
         return success_response(
             data={
                 'user': {
@@ -871,7 +919,23 @@ class TravelerDashboardOverviewView(views.APIView):
         except Exception:
             pass
 
-        from common.media_utils import get_user_avatar_url
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
         return success_response(
             data={
                 'user': {
@@ -943,7 +1007,23 @@ class UserDashboardOverviewView(views.APIView):
             'type': getattr(n, 'type', 'general')
         } for n in notifs_qs]
 
-        from common.media_utils import get_user_avatar_url
+        from common.media_utils import get_user_avatar_url, persist_image_item, resolve_media_url
+
+        def _resolve_doc_url(val: str, subdir: str, obj=None, field_name: str = '') -> str:
+            if not val or not isinstance(val, str):
+                return ''
+            s = val.strip()
+            if s.startswith('data:image/'):
+                persisted = persist_image_item(s, subdir=subdir)
+                if persisted:
+                    if obj is not None and field_name:
+                        try:
+                            setattr(obj, field_name, persisted)
+                            obj.save(update_fields=[field_name])
+                        except Exception:
+                            pass
+                    return resolve_media_url(persisted, request=request) or ''
+            return resolve_media_url(s, request=request) or ''
         return success_response(
             data={
                 'user': {

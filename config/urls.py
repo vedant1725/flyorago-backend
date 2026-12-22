@@ -118,6 +118,7 @@ urlpatterns = [
     path('api/trust/', include('trust_scores.urls')),
     path('api/luggage/', include('luggage_sharing.urls')),
     path('api/ai/', include('ai_assistant.urls')),
+    path('api/buy-carry/', include('buy_carry.urls')),
 
     # Matching Engine
     path('api/matches/find-travellers/<int:shipment_id>/', MatchTravellerListView.as_view(), name='match_travellers_root'),

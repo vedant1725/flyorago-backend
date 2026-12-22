@@ -68,6 +68,7 @@ INSTALLED_APPS = [
     'trust_scores',
     'luggage_sharing',
     'ai_assistant',
+    'buy_carry',
 ]
 
 MIDDLEWARE = [

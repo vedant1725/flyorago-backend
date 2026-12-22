@@ -297,7 +297,14 @@ CORS_ALLOWED_ORIGINS = env.list('CORS_ALLOWED_ORIGINS', default=[
     'http://127.0.0.1:5174',
     'http://localhost:3000',
 ])
+from corsheaders.defaults import default_headers
+
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = [
+    *default_headers,
+    'idempotency-key',
+    'Idempotency-Key',
+]
 
 # CSRF Configuration
 CSRF_TRUSTED_ORIGINS = env.list('CSRF_TRUSTED_ORIGINS', default=[

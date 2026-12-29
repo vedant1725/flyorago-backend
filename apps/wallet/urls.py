@@ -12,6 +12,8 @@ from .views import (
     RazorpayVerifyPaymentView,
     StripeCreateCheckoutView,
     StripeVerifyCheckoutView,
+    SangamPayCreateCheckoutView,
+    SangamPayVerifyView,
 )
 
 urlpatterns = [
@@ -29,6 +31,10 @@ urlpatterns = [
     # Stripe Global Checkout Endpoints
     path('stripe/create-checkout', StripeCreateCheckoutView.as_view(), name='stripe_create_checkout'),
     path('stripe/verify', StripeVerifyCheckoutView.as_view(), name='stripe_verify'),
+
+    # SangamPay Open-Source Global + UPI Gateway Endpoints
+    path('sangampay/create', SangamPayCreateCheckoutView.as_view(), name='sangampay_create'),
+    path('sangampay/verify', SangamPayVerifyView.as_view(), name='sangampay_verify'),
 
     # Traveler Earnings
     path('earnings/summary', EarningsSummaryView.as_view(), name='earnings_summary'),

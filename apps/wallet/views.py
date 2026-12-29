@@ -448,6 +448,145 @@ class StripeVerifyCheckoutView(views.APIView):
         except Exception as e:
             return failure_response(message=f"Stripe verification failed: {str(e)}")
 
+
+class SangamPayCreateCheckoutView(views.APIView):
+    """Create a SangamPay payment intent & return hosted checkout URL."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        sangam_key = os.environ.get('SANGAMPAY_API_KEY', '').strip()
+        sangam_base = os.environ.get('SANGAMPAY_BASE_URL', 'http://127.0.0.1:8001').rstrip('/')
+        sangam_public = os.environ.get('SANGAMPAY_PUBLIC_URL', 'https://api.flyorago.me').rstrip('/')
+        if not sangam_key:
+            return failure_response(
+                message="SangamPay is not configured on server.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        try:
+            amount = Decimal(str(request.data.get('amount', '0')))
+        except Exception:
+            return failure_response(message="Invalid amount")
+        if amount <= 0:
+            return failure_response(message="Amount must be greater than zero")
+
+        currency = (request.data.get('currency') or 'USD').strip().upper()
+        zero_decimal = {'JPY', 'KRW', 'VND', 'CLP', 'GNF', 'KMF', 'MGA', 'PYG', 'RWF', 'UGX', 'VUV', 'XAF', 'XOF', 'XPF'}
+        minor_amount = int(amount) if currency in zero_decimal else int(amount * 100)
+        return_url = request.data.get('return_url') or 'flyorago://sangampay-return'
+
+        full_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.email.split('@')[0]
+
+        try:
+            resp = requests.post(
+                f"{sangam_base}/v1/payment_intents",
+                headers={
+                    "Authorization": f"Bearer {sangam_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "amount": minor_amount,
+                    "currency": currency,
+                    "description": f"FlyoraGo Wallet Top-Up ({currency})",
+                    "return_url": return_url,
+                    "customer": {
+                        "email": request.user.email,
+                        "name": full_name,
+                    },
+                    "metadata": {
+                        "user_id": str(request.user.id),
+                        "currency": currency,
+                    },
+                },
+                timeout=12,
+            )
+            payload = resp.json()
+            intent_id = payload.get("id")
+            if resp.status_code >= 400 or not intent_id:
+                err_msg = payload.get("error", {}).get("message") or payload.get("detail") or "Failed to create SangamPay checkout"
+                return failure_response(message=str(err_msg), status_code=status.HTTP_400_BAD_REQUEST)
+
+            return success_response(
+                data={
+                    "intent_id": intent_id,
+                    "checkout_url": f"{sangam_public}/pay/{intent_id}",
+                    "currency": currency,
+                },
+                message="SangamPay checkout created",
+            )
+        except Exception as e:
+            return failure_response(message=f"SangamPay error: {str(e)}", status_code=502)
+
+
+class SangamPayVerifyView(views.APIView):
+    """Verify completed SangamPay payment intent and credit wallet idempotently."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        sangam_key = os.environ.get('SANGAMPAY_API_KEY', '').strip()
+        sangam_base = os.environ.get('SANGAMPAY_BASE_URL', 'http://127.0.0.1:8001').rstrip('/')
+        intent_id = (request.data.get('intent_id') or '').strip()
+        if not sangam_key or not intent_id:
+            return failure_response(message="intent_id is required")
+
+        try:
+            resp = requests.get(
+                f"{sangam_base}/v1/payment_intents/{intent_id}",
+                headers={"Authorization": f"Bearer {sangam_key}"},
+                timeout=10,
+            )
+            payload = resp.json()
+            if resp.status_code >= 400:
+                return failure_response(message="Could not verify SangamPay payment")
+
+            pi_status = str(payload.get("status") or "").lower()
+            if pi_status not in ("succeeded", "paid", "captured", "completed"):
+                return failure_response(message=f"Payment status is '{pi_status}' (not completed yet)")
+
+            meta_user = str((payload.get("metadata") or {}).get("user_id") or "")
+            if meta_user and meta_user != str(request.user.id):
+                return failure_response(message="Payment does not belong to current user", status_code=status.HTTP_403_FORBIDDEN)
+
+            wallet, _ = Wallet.objects.get_or_create(user=request.user)
+            desc_marker = f"SangamPay Deposit ({intent_id})"
+            existing = Transaction.objects.filter(wallet=wallet, description=desc_marker).first()
+            if existing:
+                return success_response(data=TransactionSerializer(existing).data, message="Deposit already credited")
+
+            paid_currency = str(payload.get("currency") or "USD").upper()
+            zero_decimal = {'JPY', 'KRW', 'VND', 'CLP', 'GNF', 'KMF', 'MGA', 'PYG', 'RWF', 'UGX', 'VUV', 'XAF', 'XOF', 'XPF'}
+            raw_amt = Decimal(str(payload.get("amount") or 0))
+            paid_amount = raw_amt if paid_currency in zero_decimal else (raw_amt / Decimal('100'))
+
+            credit_inr = paid_amount
+            if paid_currency != 'INR':
+                try:
+                    from common.geo_views import fetch_live_fx_rates
+                    rates = fetch_live_fx_rates()
+                    from_rate = Decimal(str(rates.get(paid_currency) or 1))
+                    inr_rate = Decimal(str(rates.get('INR') or 85))
+                    credit_inr = (paid_amount / from_rate) * inr_rate
+                except Exception:
+                    pass
+
+            with transaction.atomic():
+                wallet.balance_available += credit_inr.quantize(Decimal('0.01'))
+                wallet.save()
+                tx = Transaction.objects.create(
+                    wallet=wallet,
+                    amount=credit_inr.quantize(Decimal('0.01')),
+                    type='Deposit',
+                    status='Completed',
+                    description=desc_marker,
+                )
+
+            return success_response(
+                data=TransactionSerializer(tx).data,
+                message=f"Deposited {paid_amount} {paid_currency} via SangamPay",
+            )
+        except Exception as e:
+            return failure_response(message=f"SangamPay verification failed: {str(e)}")
+
 # ==========================================
 # TRAVELER EARNINGS ENDPOINTS (Used by EarningsPage)
 # ==========================================

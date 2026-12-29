@@ -512,10 +512,15 @@ class SangamPayCreateCheckoutView(views.APIView):
                 err_msg = payload.get("error", {}).get("message") or payload.get("detail") or "Failed to create SangamPay checkout"
                 return failure_response(message=str(err_msg), status_code=status.HTTP_400_BAD_REQUEST)
 
+            client_secret = payload.get("client_secret") or ""
+            checkout_url = f"{sangam_public}/pay/{intent_id}"
+            if client_secret:
+                checkout_url = f"{checkout_url}#cs={client_secret}"
+
             return success_response(
                 data={
                     "intent_id": intent_id,
-                    "checkout_url": f"{sangam_public}/pay/{intent_id}",
+                    "checkout_url": checkout_url,
                     "currency": currency,
                 },
                 message="SangamPay checkout created",

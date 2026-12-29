@@ -1,4 +1,5 @@
 from decimal import Decimal
+import os
 import hmac
 import hashlib
 import requests
@@ -308,6 +309,144 @@ class RazorpayVerifyPaymentView(views.APIView):
                 )
         except Exception as e:
             return failure_response(message=f"Verification failed: {str(e)}")
+
+
+class StripeCreateCheckoutView(views.APIView):
+    """Create a Stripe Checkout Session for global multi-currency wallet deposits."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        stripe_key = (
+            getattr(settings, 'STRIPE_SECRET_KEY', None)
+            or os.environ.get('STRIPE_SECRET_KEY', '')
+        ).strip()
+        if not stripe_key:
+            return failure_response(
+                message="Stripe is not configured on server yet. Add STRIPE_SECRET_KEY to backend .env.",
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        try:
+            amount = Decimal(str(request.data.get('amount', '0')))
+        except Exception:
+            return failure_response(message="Invalid amount")
+        if amount <= 0:
+            return failure_response(message="Amount must be greater than zero")
+
+        currency = (request.data.get('currency') or 'usd').strip().lower()
+        success_url = request.data.get('success_url') or 'flyorago://stripe-success?session_id={CHECKOUT_SESSION_ID}'
+        cancel_url = request.data.get('cancel_url') or 'flyorago://stripe-cancel'
+
+        # Zero-decimal currencies like JPY/KRW/VND vs 2-decimal currencies
+        zero_decimal = {'jpy', 'krw', 'vnd', 'clp', 'gnf', 'kmf', 'mga', 'pyg', 'rwf', 'ugx', 'vuv', 'xaf', 'xof', 'xpf'}
+        unit_amount = int(amount) if currency in zero_decimal else int(amount * 100)
+
+        try:
+            resp = requests.post(
+                'https://api.stripe.com/v1/checkout/sessions',
+                auth=(stripe_key, ''),
+                data={
+                    'mode': 'payment',
+                    'success_url': success_url,
+                    'cancel_url': cancel_url,
+                    'customer_email': request.user.email,
+                    'line_items[0][price_data][currency]': currency,
+                    'line_items[0][price_data][product_data][name]': 'FlyoraGo Wallet Top-Up',
+                    'line_items[0][price_data][unit_amount]': str(unit_amount),
+                    'line_items[0][quantity]': '1',
+                    'metadata[user_id]': str(request.user.id),
+                    'metadata[amount]': str(amount),
+                    'metadata[currency]': currency.upper(),
+                },
+                timeout=12,
+            )
+            payload = resp.json()
+            if resp.status_code >= 400 or not payload.get('url'):
+                err_msg = payload.get('error', {}).get('message') or 'Failed to create Stripe checkout session'
+                return failure_response(message=err_msg, status_code=status.HTTP_400_BAD_REQUEST)
+
+            return success_response(
+                data={
+                    'session_id': payload.get('id'),
+                    'checkout_url': payload.get('url'),
+                    'currency': currency.upper(),
+                },
+                message="Stripe checkout session created",
+            )
+        except Exception as e:
+            return failure_response(message=f"Stripe error: {str(e)}", status_code=502)
+
+
+class StripeVerifyCheckoutView(views.APIView):
+    """Verify completed Stripe Checkout Session and credit wallet idempotently."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        stripe_key = (
+            getattr(settings, 'STRIPE_SECRET_KEY', None)
+            or os.environ.get('STRIPE_SECRET_KEY', '')
+        ).strip()
+        session_id = (request.data.get('session_id') or '').strip()
+        if not stripe_key or not session_id:
+            return failure_response(message="Stripe session_id is required")
+
+        try:
+            resp = requests.get(
+                f'https://api.stripe.com/v1/checkout/sessions/{session_id}',
+                auth=(stripe_key, ''),
+                timeout=10,
+            )
+            payload = resp.json()
+            if resp.status_code >= 400:
+                return failure_response(message=payload.get('error', {}).get('message') or 'Stripe verification failed')
+
+            if payload.get('payment_status') != 'paid':
+                return failure_response(message="Payment not completed yet")
+
+            meta_user = str(payload.get('metadata', {}).get('user_id') or '')
+            if meta_user and meta_user != str(request.user.id):
+                return failure_response(message="Session does not belong to current user", status_code=status.HTTP_403_FORBIDDEN)
+
+            wallet, _ = Wallet.objects.get_or_create(user=request.user)
+            desc_marker = f"Stripe Deposit ({session_id})"
+            existing = Transaction.objects.filter(wallet=wallet, description=desc_marker).first()
+            if existing:
+                return success_response(data=TransactionSerializer(existing).data, message="Deposit already credited")
+
+            paid_currency = (payload.get('currency') or 'usd').upper()
+            zero_decimal = {'JPY', 'KRW', 'VND', 'CLP', 'GNF', 'KMF', 'MGA', 'PYG', 'RWF', 'UGX', 'VUV', 'XAF', 'XOF', 'XPF'}
+            raw_total = Decimal(str(payload.get('amount_total') or 0))
+            paid_amount = raw_total if paid_currency in zero_decimal else (raw_total / Decimal('100'))
+
+            # Convert to wallet base INR if paid in another currency
+            credit_inr = paid_amount
+            if paid_currency != 'INR':
+                try:
+                    from common.geo_views import fetch_live_fx_rates
+                    rates = fetch_live_fx_rates()
+                    from_rate = Decimal(str(rates.get(paid_currency) or 1))
+                    inr_rate = Decimal(str(rates.get('INR') or 85))
+                    credit_inr = (paid_amount / from_rate) * inr_rate
+                except Exception:
+                    pass
+
+            with transaction.atomic():
+                wallet.balance_available += credit_inr.quantize(Decimal('0.01'))
+                wallet.save()
+                tx = Transaction.objects.create(
+                    wallet=wallet,
+                    amount=credit_inr.quantize(Decimal('0.01')),
+                    type='Deposit',
+                    status='Completed',
+                    description=desc_marker,
+                )
+
+            return success_response(
+                data=TransactionSerializer(tx).data,
+                message=f"Deposited {paid_amount} {paid_currency} via Stripe",
+            )
+        except Exception as e:
+            return failure_response(message=f"Stripe verification failed: {str(e)}")
 
 # ==========================================
 # TRAVELER EARNINGS ENDPOINTS (Used by EarningsPage)

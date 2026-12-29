@@ -10,6 +10,8 @@ from .views import (
     EarningsHistoryView,
     RazorpayCreateOrderView,
     RazorpayVerifyPaymentView,
+    StripeCreateCheckoutView,
+    StripeVerifyCheckoutView,
 )
 
 urlpatterns = [
@@ -23,6 +25,10 @@ urlpatterns = [
     # Razorpay Endpoints
     path('razorpay/create-order', RazorpayCreateOrderView.as_view(), name='razorpay_create_order'),
     path('razorpay/verify', RazorpayVerifyPaymentView.as_view(), name='razorpay_verify'),
+
+    # Stripe Global Checkout Endpoints
+    path('stripe/create-checkout', StripeCreateCheckoutView.as_view(), name='stripe_create_checkout'),
+    path('stripe/verify', StripeVerifyCheckoutView.as_view(), name='stripe_verify'),
 
     # Traveler Earnings
     path('earnings/summary', EarningsSummaryView.as_view(), name='earnings_summary'),

@@ -2,7 +2,9 @@ from decimal import Decimal
 import os
 import hmac
 import hashlib
+import urllib.parse
 import requests
+from django.http import HttpResponse
 from django.conf import settings
 from rest_framework import views, status, permissions, generics
 from django.shortcuts import get_object_or_404
@@ -473,7 +475,11 @@ class SangamPayCreateCheckoutView(views.APIView):
         currency = (request.data.get('currency') or 'USD').strip().upper()
         zero_decimal = {'JPY', 'KRW', 'VND', 'CLP', 'GNF', 'KMF', 'MGA', 'PYG', 'RWF', 'UGX', 'VUV', 'XAF', 'XOF', 'XPF'}
         minor_amount = int(amount) if currency in zero_decimal else int(amount * 100)
-        return_url = request.data.get('return_url') or 'flyorago://sangampay-return'
+        app_redirect = (request.data.get('return_url') or 'flyorago://sangampay-return').strip()
+        callback_url = (
+            f"{sangam_public}/api/wallet/sangampay/callback"
+            f"?app_redirect={urllib.parse.quote(app_redirect, safe='')}"
+        )
 
         full_name = f"{request.user.first_name} {request.user.last_name}".strip() or request.user.email.split('@')[0]
 
@@ -488,7 +494,7 @@ class SangamPayCreateCheckoutView(views.APIView):
                     "amount": minor_amount,
                     "currency": currency,
                     "description": f"FlyoraGo Wallet Top-Up ({currency})",
-                    "return_url": return_url,
+                    "return_url": callback_url,
                     "customer": {
                         "email": request.user.email,
                         "name": full_name,
@@ -586,6 +592,26 @@ class SangamPayVerifyView(views.APIView):
             )
         except Exception as e:
             return failure_response(message=f"SangamPay verification failed: {str(e)}")
+
+
+class SangamPayCallbackView(views.APIView):
+    """HTTPS callback from SangamPay that bounces back into the mobile app deep link."""
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        app_redirect = request.query_params.get('app_redirect') or 'flyorago://sangampay-return'
+        intent_id = request.query_params.get('payment_intent') or request.query_params.get('intent_id') or ''
+        sep = '&' if '?' in app_redirect else '?'
+        target = f"{app_redirect}{sep}intent_id={urllib.parse.quote(intent_id)}" if intent_id else app_redirect
+        html = (
+            "<!doctype html><html><head><meta name='viewport' content='width=device-width,initial-scale=1'>"
+            f"<meta http-equiv='refresh' content='0;url={target}'></head>"
+            "<body style='font-family:sans-serif;text-align:center;padding:40px;'>"
+            "<h3>Returning to FlyoraGo...</h3>"
+            f"<p><a href='{target}'>Tap here to return to app</a></p>"
+            f"<script>window.location.href={repr(target)};</script></body></html>"
+        )
+        return HttpResponse(html)
 
 # ==========================================
 # TRAVELER EARNINGS ENDPOINTS (Used by EarningsPage)

@@ -14,6 +14,7 @@ from .views import (
     StripeVerifyCheckoutView,
     SangamPayCreateCheckoutView,
     SangamPayVerifyView,
+    SangamPayCallbackView,
 )
 
 urlpatterns = [
@@ -35,6 +36,7 @@ urlpatterns = [
     # SangamPay Open-Source Global + UPI Gateway Endpoints
     path('sangampay/create', SangamPayCreateCheckoutView.as_view(), name='sangampay_create'),
     path('sangampay/verify', SangamPayVerifyView.as_view(), name='sangampay_verify'),
+    path('sangampay/callback', SangamPayCallbackView.as_view(), name='sangampay_callback'),
 
     # Traveler Earnings
     path('earnings/summary', EarningsSummaryView.as_view(), name='earnings_summary'),

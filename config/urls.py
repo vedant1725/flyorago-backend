@@ -1,4 +1,5 @@
 from trips.location_views import LocationSearchView
+from common.geo_views import GlobalCountriesView, CurrencyResolveView
 from django.contrib import admin
 from django.conf import settings
 from django.urls import path, include, re_path
@@ -43,6 +44,10 @@ class RunMigrationsView(APIView):
 urlpatterns = [
     path('api/locations/search/', LocationSearchView.as_view(), name='global_location_search'),
     path('api/locations/search', LocationSearchView.as_view(), name='global_location_search_noslash'),
+    path('api/geo/countries/', GlobalCountriesView.as_view(), name='global_countries'),
+    path('api/geo/countries', GlobalCountriesView.as_view(), name='global_countries_noslash'),
+    path('api/geo/currency/', CurrencyResolveView.as_view(), name='currency_resolve'),
+    path('api/geo/currency', CurrencyResolveView.as_view(), name='currency_resolve_noslash'),
     path('api/admin/run-migrations/', RunMigrationsView.as_view(), name='run_migrations'),
     path('', api_root, name='api_root'),
     path('admin/', admin.site.urls),

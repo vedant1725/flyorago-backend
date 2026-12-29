@@ -45,6 +45,19 @@ class Notification(models.Model):
                     )
             except Exception as e:
                 pass
+            try:
+                from .push import send_expo_push_async
+                send_expo_push_async(
+                    user_id=self.user_id,
+                    title=self.title,
+                    body=self.message,
+                    data={
+                        "notification_id": self.id,
+                        "type": self.type,
+                    },
+                )
+            except Exception:
+                pass
 
     def __str__(self):
         return f"Notif for {self.user.email}: {self.title} (Read: {self.is_read})"
@@ -78,6 +91,27 @@ class EmailLog(models.Model):
             models.Index(fields=['status', '-created_at']),
             models.Index(fields=['recipient']),
         ]
+
+
+class DevicePushToken(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='push_tokens',
+    )
+    token = models.CharField(max_length=255, unique=True)
+    platform = models.CharField(max_length=20, default='android')
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['user', 'is_active']),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id} ({self.platform}): {self.token[:24]}..."
 
     def __str__(self):
         return f"EmailLog ({self.status}) -> {self.recipient} [{self.template}]"

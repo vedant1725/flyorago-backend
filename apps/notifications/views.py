@@ -1,7 +1,7 @@
 from rest_framework import generics, permissions, status, views, serializers
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from .models import Notification
+from .models import Notification, DevicePushToken
 from .serializers import NotificationSerializer
 from common.responses import success_response, failure_response
 from common.permissions import IsSystemAdmin
@@ -78,3 +78,31 @@ class AdminEmailActivityView(views.APIView):
                 'error': l.error or ''
             })
         return success_response(data=data, message="Email activity retrieved successfully")
+
+
+class RegisterDeviceTokenView(views.APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        token = (request.data.get('token') or '').strip()
+        platform = (request.data.get('platform') or 'android').strip()[:20]
+        if not token:
+            return failure_response("Push token is required", status_code=status.HTTP_400_BAD_REQUEST)
+
+        DevicePushToken.objects.update_or_create(
+            token=token,
+            defaults={
+                'user': request.user,
+                'platform': platform,
+                'is_active': True,
+            },
+        )
+        return success_response(message="Device push token registered")
+
+    def delete(self, request):
+        token = (request.data.get('token') or '').strip()
+        if token:
+            DevicePushToken.objects.filter(user=request.user, token=token).update(is_active=False)
+        else:
+            DevicePushToken.objects.filter(user=request.user).update(is_active=False)
+        return success_response(message="Device push token unregistered")

@@ -4,7 +4,8 @@ from .views import (
     NotificationMarkReadAllView, 
     NotificationMarkReadSingleView,
     NotificationDeleteSingleView,
-    NotificationClearAllView
+    NotificationClearAllView,
+    RegisterDeviceTokenView,
 )
 
 urlpatterns = [
@@ -20,4 +21,6 @@ urlpatterns = [
     path('<int:pk>', NotificationDeleteSingleView.as_view(), name='notification_delete_single_noslash'),
     path('clear/', NotificationClearAllView.as_view(), name='notification_clear_all'),
     path('clear', NotificationClearAllView.as_view(), name='notification_clear_all_noslash'),
+    path('register-device/', RegisterDeviceTokenView.as_view(), name='notification_register_device'),
+    path('register-device', RegisterDeviceTokenView.as_view(), name='notification_register_device_noslash'),
 ]
